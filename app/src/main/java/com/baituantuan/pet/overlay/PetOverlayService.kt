@@ -8,10 +8,16 @@ import android.provider.Settings
 import android.view.WindowManager
 import com.baituantuan.pet.MainActivity
 import com.baituantuan.pet.R
+import com.baituantuan.pet.engine.LocalSpeechEngine
+import com.baituantuan.pet.data.AppPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class PetOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: PetOverlayView? = null
+    private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -22,7 +28,19 @@ class PetOverlayService : Service() {
 
     private fun showOverlay() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        overlayView = PetOverlayView(this)
+        val prefs = AppPreferences(this)
+        val speech = LocalSpeechEngine(this)
+        overlayView = PetOverlayView(this, onTap = {
+            scope.launch {
+                val state = prefs.readPetState()
+                val line = speech.choose("tap", state, true)
+                val next = state.copy(mood = (state.mood + 2).coerceAtMost(100), lonely = (state.lonely - 1).coerceAtLeast(0), intimacy = (state.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
+                prefs.savePetState(next)
+                line?.let { android.os.Handler(mainLooper).post { android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() } }
+            }
+        }, onLongPress = {
+            startActivity(Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP); putExtra(MainActivity.EXTRA_OPEN_PANEL, true) })
+        })
         val params = WindowManager.LayoutParams(
             220, 220, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,

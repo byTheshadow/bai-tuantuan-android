@@ -2,6 +2,7 @@ package com.baituantuan.pet.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,6 +21,13 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val userMood = stringPreferencesKey("user_mood")
         val fullness = intPreferencesKey("pet_fullness")
         val lastInteraction = longPreferencesKey("last_interaction_at")
+        val wakeUpTime = stringPreferencesKey("wake_up_time")
+        val breakfastEnabled = booleanPreferencesKey("breakfast_enabled")
+        val breakfastTime = stringPreferencesKey("breakfast_time")
+        val lunchTime = stringPreferencesKey("lunch_time")
+        val dinnerStart = stringPreferencesKey("dinner_start")
+        val dinnerEnd = stringPreferencesKey("dinner_end")
+        val sleepTime = stringPreferencesKey("sleep_time")
     }
 
     override suspend fun readPetState(): PetState {
@@ -38,8 +46,27 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         state.lastInteractionAt?.let { p[Keys.lastInteraction] = it }
     } }
 
-    override suspend fun readSchedule() = UserSchedule()
-    override suspend fun saveSchedule(schedule: UserSchedule) { /* schema reserved for settings persistence */ }
+    override suspend fun readSchedule(): UserSchedule {
+        val p = context.dataStore.data.first()
+        return UserSchedule(
+            wakeUpTime = p[Keys.wakeUpTime] ?: "07:00",
+            breakfastReminderEnabled = p[Keys.breakfastEnabled] ?: false,
+            breakfastReminderTime = p[Keys.breakfastTime],
+            lunchTime = p[Keys.lunchTime] ?: "13:00",
+            dinnerStart = p[Keys.dinnerStart] ?: "18:00",
+            dinnerEnd = p[Keys.dinnerEnd] ?: "19:00",
+            expectedSleepTime = p[Keys.sleepTime] ?: "01:00"
+        )
+    }
+    override suspend fun saveSchedule(schedule: UserSchedule) { context.dataStore.edit { p ->
+        p[Keys.wakeUpTime] = schedule.wakeUpTime
+        p[Keys.breakfastEnabled] = schedule.breakfastReminderEnabled
+        schedule.breakfastReminderTime?.let { p[Keys.breakfastTime] = it }
+        p[Keys.lunchTime] = schedule.lunchTime
+        p[Keys.dinnerStart] = schedule.dinnerStart
+        p[Keys.dinnerEnd] = schedule.dinnerEnd
+        p[Keys.sleepTime] = schedule.expectedSleepTime
+    } }
     override suspend fun readUserName() = context.dataStore.data.first()[Keys.userName]
     override suspend fun saveUserName(name: String) { context.dataStore.edit { it[Keys.userName] = name.trim() } }
 }
