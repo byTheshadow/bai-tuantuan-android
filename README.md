@@ -4,7 +4,22 @@
 
 ## 当前阶段
 
-第一阶段已建立可编译骨架：Compose 主页面、首次称呼本地保存、悬浮窗权限引导、前台服务启动/停止、站立默认 PNG、状态/作息模型、DataStore 接口、语料/提醒/音效/AI 接口，以及“接住星星”游戏接口。
+第一阶段已建立并通过 GitHub Actions 云端构建的可编译骨架：Compose 主页面、首次称呼本地保存、悬浮窗权限引导、前台服务启动/停止、站立默认 PNG、状态/作息模型、DataStore 接口、语料/提醒/音效/AI 接口，以及“接住星星”游戏接口。
+
+## 当前已有功能
+
+已实现：
+
+- 首次进入时询问用户称呼，并通过 Preferences DataStore 本地保存。
+- 展示基础作息模型：起床 07:00、午饭 13:00、晚饭 18:00–19:00、预计睡觉 01:00、安静时间 02:00–07:00。
+- 安静时间规则已经写入模型：用户主动要求和主动点击回应允许处理；不主动邀请用户玩耍。
+- 引导用户授予悬浮窗权限。
+- 使用 Android 前台服务和 `WindowManager` 显示透明悬浮角色。
+- Android 13+ 请求通知权限，并创建低重要性前台服务通知渠道。
+- Android 14 前台服务声明了 `specialUse` 类型及用途属性。
+- 显示站立默认透明 PNG，并支持基础服务启动/停止。
+
+目前只有接口或数据模型，尚未完成完整交互：早餐提醒开关/自定义时间、午晚饭提醒执行、心情推断、语料自动选择、音效播放、接住星星 UI、猜拳、日常/轻松日活动，以及网络 AI 调用。AI 当前只保留 `AiGateway` 接口。
 
 ## 云端构建、运行和测试
 
@@ -16,6 +31,27 @@
 ```
 
 APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。安装到 Android 手机后，首次点击“开启悬浮窗”会进入系统权限页；授权后再次点击即可启动前台悬浮服务。Android 13+ 若通知权限未授予，服务仍应保持安全运行，但通知展示能力可能受系统限制。
+
+GitHub Actions 工作流位于 `.github/workflows/android.yml`，使用 JDK 17、Gradle Wrapper 8.7，并上传 `bai-tuantuan-debug-apk` artifact。当前电脑没有 JDK 时不要把本地失败当成工程失败，应以 Actions 日志为准；本地只适合做静态检查，或在安装 JDK/Android SDK 后再执行构建。
+
+## 本次云端部署经验与防错规则
+
+本次从空仓库到首次成功构建，依次遇到以下问题：
+
+1. `gradle-wrapper.jar` 不完整，缺少 `org.gradle.wrapper.IDownload`，导致 `GradleWrapperMain` 启动失败。以后提交前必须确认 Wrapper JAR 是官方完整文件，并保留 `gradle-wrapper.properties`；不要只提交一个能启动主类的残缺 JAR。
+2. `white-tuantu-speech-v1.json` 含连字符，Android 文件资源名不允许 `-`。资源文件名只能使用小写字母、数字和下划线，例如 `white_tuantu_speech_v1.json`。
+3. Java 编译目标为 1.8、Kotlin 编译目标为 17，触发 JVM-target compatibility 错误。Android 工程使用 JDK 17 时，`compileOptions` 和 `kotlinOptions.jvmTarget` 必须保持一致。
+4. 修复 JVM 配置时曾把 `compileOptions` 和 `kotlinOptions` 嵌入 `defaultConfig`，造成 Gradle DSL 结构错误。以后修改 `app/build.gradle.kts` 后必须检查每个 `{}` 的层级：`defaultConfig`、`compileOptions`、`kotlinOptions` 都是 `android` 的直接子块。
+5. `pet_standing_default.png` 曾放在 `app/src/main/drawable/`，而不是 Android 资源目录 `app/src/main/res/drawable/`，所以 `R.drawable.pet_standing_default` 无法生成。所有可被 `R` 引用的图片必须位于 `app/src/main/res/<资源类型>/`。
+
+推荐的提交前检查：
+
+```bash
+./gradlew assembleDebug --stacktrace --no-daemon
+./gradlew test --no-daemon
+```
+
+并人工核对：Wrapper JAR、资源目录与文件名、JDK/Java/Kotlin 版本、Manifest 权限、Workflow 的 JDK 设置、APK artifact 路径。任何一次 Actions 失败都要以日志中最早的 `e:`、`Error:` 或资源错误为准，不要只看最后的 `Process completed with exit code 1`。
 
 ## 目录
 
