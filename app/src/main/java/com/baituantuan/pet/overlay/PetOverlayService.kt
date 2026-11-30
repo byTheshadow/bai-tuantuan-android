@@ -36,13 +36,13 @@ class PetOverlayService : Service() {
                 val line = speech.choose("tap", state, true)
                 val next = state.copy(mood = (state.mood + 2).coerceAtMost(100), lonely = (state.lonely - 1).coerceAtLeast(0), intimacy = (state.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
                 prefs.savePetState(next)
-                line?.let { android.os.Handler(mainLooper).post { android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() } }
+                line?.let { android.os.Handler(mainLooper).post { overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() } }
             }
         }, onLongPress = {
-            startActivity(Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP); putExtra(MainActivity.EXTRA_OPEN_PANEL, true) })
+            scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { overlayView?.showStatus(state) } }
         })
         val params = WindowManager.LayoutParams(
-            220, 220, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            520, 330, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 220 }

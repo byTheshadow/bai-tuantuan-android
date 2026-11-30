@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.lifecycleScope
@@ -58,26 +59,43 @@ class MainActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(Unit) { name = prefs.readUserName(); schedule = prefs.readSchedule(); petState = prefs.readPetState() }
-        MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color(0xFFEAF5FF)) { Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.fillMaxWidth().background(Color(0xFFF2EDFF), RoundedCornerShape(28.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("白团团", style = MaterialTheme.typography.headlineLarge, color = Color(0xFF2E3A6B))
-                Text("一只住在你手机里的小伙伴", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B7399))
-            }
-            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(210.dp).background(Color(0xBFFFFFFF), RoundedCornerShape(105.dp)))
-                Image(painterResource(R.drawable.pet_standing_default), "白团团", modifier = Modifier.size(190.dp), contentScale = ContentScale.Fit)
-            }
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCCFFFFFF)), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (name == null) "第一次见面，应该怎么称呼你？" else "你好，${name}。", style = MaterialTheme.typography.titleLarge)
-                    Text(if (name == null) "告诉团团一个喜欢的称呼吧。" else "团团会记住这个称呼。", style = MaterialTheme.typography.bodyMedium)
-                    if (name == null) { OutlinedTextField(nameInput, { nameInput = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), label = { Text("你的称呼") }); Button(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), enabled = nameInput.isNotBlank(), onClick = { lifecycleScope.launch { prefs.saveUserName(nameInput); name = nameInput } }) { Text("和团团见面") } }
-                }
-            }
-            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCCFFFFFF)), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("悬浮陪伴", style = MaterialTheme.typography.titleLarge)
-                    Text("让白团团陪在其他应用上方。", style = MaterialTheme.typography.bodyMedium)
+        MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFF7FCFF), Color(0xFFE4F2FF), Color(0xFFECE5FF), Color(0xFFFCEAF3))))) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(color = Color(0xB8FFFFFF), shape = RoundedCornerShape(999.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) { Text("白团团 · Kobiton 002", Modifier.padding(horizontal = 13.dp, vertical = 7.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFF7C8CC4)) }
+                        Text("今天也陪着你", Modifier.padding(top = 11.dp), style = MaterialTheme.typography.headlineMedium, color = Color(0xFF2E3A6B))
+                        Text("拖动、轻点，或者长按团团试试看", color = Color(0xFF6B7399), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Box(Modifier.fillMaxWidth().height(290.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(220.dp).background(Brush.radialGradient(listOf(Color(0xF9FFFFFF), Color(0x8ABFE9F7), Color.Transparent)), RoundedCornerShape(999.dp)))
+                        Image(painterResource(R.drawable.pet_standing_default), "白团团", modifier = Modifier.size(210.dp), contentScale = ContentScale.Fit)
+                        Surface(Modifier.align(Alignment.CenterEnd).widthIn(max = 170.dp), color = Color(0xEFFFFFFF), shape = RoundedCornerShape(20.dp), shadowElevation = 7.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
+                            Text(if (name == null) "团团在这里呢，等你来摸摸。" else "${name}，团团在这里呢。", Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFF2E3A6B))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SchedulePill("🌤 起床", schedule.wakeUpTime, Modifier.weight(1f))
+                        SchedulePill("🌙 睡觉", schedule.expectedSleepTime, Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SchedulePill("🍚 午饭", schedule.lunchTime, Modifier.weight(1f))
+                        SchedulePill("🍱 晚饭", schedule.dinnerStart, Modifier.weight(1f))
+                    }
+                    SchedulePill("🤫 安静时间", "02:00–07:00", Modifier.fillMaxWidth())
+                    if (name == null) {
+                        Surface(Modifier.fillMaxWidth(), color = Color(0xCFFFFFFF), shape = RoundedCornerShape(24.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("第一次见面，应该怎么称呼你？", style = MaterialTheme.typography.titleMedium, color = Color(0xFF2E3A6B))
+                                OutlinedTextField(nameInput, { nameInput = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), label = { Text("你的称呼") }, singleLine = true)
+                                Button(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), enabled = nameInput.isNotBlank(), onClick = { lifecycleScope.launch { prefs.saveUserName(nameInput); name = nameInput } }) { Text("和团团见面") }
+                            }
+                        }
+                    }
+                    Surface(Modifier.fillMaxWidth(), color = Color(0xB8FFFFFF), shape = RoundedCornerShape(24.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text("悬浮陪伴", style = MaterialTheme.typography.titleMedium, color = Color(0xFF2E3A6B))
+                            Text("让团团在其他应用上方陪着你。长按它会在旁边展开状态气泡。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399))
             Button(onClick = {
                 if (!Settings.canDrawOverlays(this@MainActivity)) {
                     waitingForOverlayPermission = true
@@ -92,16 +110,24 @@ class MainActivity : ComponentActivity() {
                 }
             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text(if (running) "白团团运行中" else "开启悬浮窗") }
             OutlinedButton(onClick = { stopService(Intent(this@MainActivity, PetOverlayService::class.java)); running = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("停止悬浮窗") }
+                        }
+                    }
+                    TextButton(onClick = { showSettings = !showSettings }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
+                    if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated) } }
                 }
             }
-            TextButton(onClick = { showSettings = !showSettings }) { Text(if (showSettings) "收起基础设置" else "打开基础设置") }
-            if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated) } }
             if (showPanel) PetStatusPanel(petState, onFeed = {
                 petState = petState.copy(fullness = (petState.fullness + 25).coerceAtMost(100), mood = (petState.mood + 4).coerceAtMost(100), energy = (petState.energy + 3).coerceAtMost(100), intimacy = (petState.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
                 lifecycleScope.launch { prefs.savePetState(petState) }
             }, onGame = { showPanel = false; showGame = true }, onDismiss = { showPanel = false })
             if (showGame) CatchStarsScreen(onFinished = { delta -> petState = petState.copy(mood = (petState.mood + delta).coerceIn(0, 100), intimacy = (petState.intimacy + 1).coerceAtMost(100)); lifecycleScope.launch { prefs.savePetState(petState) }; showGame = false }, onDismiss = { showGame = false })
-        } } }
+        } }
+    }
+
+    @Composable private fun SchedulePill(label: String, value: String, modifier: Modifier) {
+        Surface(modifier, color = Color(0xB8FFFFFF), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, color = Color(0xFF6B7399), style = MaterialTheme.typography.bodySmall); Text(value, color = Color(0xFF7F77BD), style = MaterialTheme.typography.labelMedium) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) { setIntent(intent); recreate() } }

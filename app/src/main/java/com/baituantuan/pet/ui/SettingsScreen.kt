@@ -1,6 +1,8 @@
 package com.baituantuan.pet.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -31,7 +33,7 @@ fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
     }
     if (sheet != null) {
         ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Color(0xFFF8F5FF), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (sheet == "sleep") "🌤 作息时间" else if (sheet == "meals") "🍚 吃饭时间" else "🤫 安静时间", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2E3A6B))
                 Text(if (sheet == "sleep") "团团跟着你一起起床、睡觉。" else if (sheet == "meals") "团团会按这个时间陪你吃饭。" else "团团会安静守着你，但仍回应主动操作。", color = Color(0xFF6B7399))
                 when (sheet) {
@@ -64,7 +66,7 @@ private fun ScheduleEditor(label: String, value: String, onValueChange: (String)
 @OptIn(ExperimentalMaterial3Api::class)
 fun PetStatusPanel(state: PetState, onFeed: () -> Unit, onGame: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFFF8F5FF), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(58.dp).background(Color(0xFFE3F3FF), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Text("🤍", style = MaterialTheme.typography.headlineSmall) }
                 Column(Modifier.weight(1f)) { Text("白团团的状态", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2E3A6B)); Text("长按的时候，团团会安静靠过来", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399)) }
