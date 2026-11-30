@@ -15,6 +15,7 @@ data class CatchStarsSession(val score: Int = 0, val remainingSeconds: Int = 30,
 interface CatchStarsGame { fun start(): CatchStarsSession; fun catchStar(): CatchStarsSession; fun stop(): CatchStarsSession }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun CatchStarsScreen(onFinished: (Int) -> Unit, onDismiss: () -> Unit) {
     var score by remember { mutableStateOf(0) }
     var seconds by remember { mutableStateOf(30) }
@@ -23,8 +24,9 @@ fun CatchStarsScreen(onFinished: (Int) -> Unit, onDismiss: () -> Unit) {
         if (running) while (seconds > 0) { delay(1000); seconds -= 1 }
         if (running && seconds == 0) { running = false; onFinished((score / 2).coerceIn(1, 8)) }
     }
-    AlertDialog(onDismissRequest = onDismiss, confirmButton = {}, containerColor = Color(0xF7F7FBFF), shape = RoundedCornerShape(30.dp), title = { Text("接住星星 ✦") }, text = {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFFF8F5FF), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("⭐  接住星星", style = MaterialTheme.typography.titleLarge)
             Text(if (running) "星星正在掉下来，快接住它们！" else "和团团玩一局 30 秒的小游戏吧。", color = Color(0xFF6B7399))
             Box(Modifier.fillMaxWidth().height(150.dp).background(Color(0xFFEAF5FF), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) { Text(if (running) "✦   ✧   ★\n\n✧   ✦   ✩" else "准备好了吗？", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF9F8BE8)) }
             Text("得分：$score    剩余：${seconds}s")
@@ -33,5 +35,5 @@ fun CatchStarsScreen(onFinished: (Int) -> Unit, onDismiss: () -> Unit) {
                 OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(16.dp)) { Text("退出") }
             }
         }
-    })
+    }
 }

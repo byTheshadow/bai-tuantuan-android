@@ -13,6 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
 import com.baituantuan.pet.data.PetState
@@ -53,10 +57,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(Unit) { name = prefs.readUserName(); schedule = prefs.readSchedule(); petState = prefs.readPetState() }
-        MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color(0xFFEAF5FF)) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color(0xFFEAF5FF)) { Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.fillMaxWidth().background(Color(0xFFF2EDFF), RoundedCornerShape(28.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("白团团", style = MaterialTheme.typography.headlineLarge, color = Color(0xFF2E3A6B))
                 Text("一只住在你手机里的小伙伴", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF6B7399))
+            }
+            Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(210.dp).background(Color(0xBFFFFFFF), RoundedCornerShape(105.dp)))
+                Image(painterResource(R.drawable.pet_standing_default), "白团团", modifier = Modifier.size(190.dp), contentScale = ContentScale.Fit)
             }
             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCCFFFFFF)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -90,7 +98,7 @@ class MainActivity : ComponentActivity() {
             if (showPanel) PetStatusPanel(petState, onFeed = {
                 petState = petState.copy(fullness = (petState.fullness + 25).coerceAtMost(100), mood = (petState.mood + 4).coerceAtMost(100), energy = (petState.energy + 3).coerceAtMost(100), intimacy = (petState.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
                 lifecycleScope.launch { prefs.savePetState(petState) }
-            }, onGame = { showGame = true }, onDismiss = { showPanel = false })
+            }, onGame = { showPanel = false; showGame = true }, onDismiss = { showPanel = false })
             if (showGame) CatchStarsScreen(onFinished = { delta -> petState = petState.copy(mood = (petState.mood + delta).coerceIn(0, 100), intimacy = (petState.intimacy + 1).coerceAtMost(100)); lifecycleScope.launch { prefs.savePetState(petState) }; showGame = false }, onDismiss = { showGame = false })
         } } }
     }
