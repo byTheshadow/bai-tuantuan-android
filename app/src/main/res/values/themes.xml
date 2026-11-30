@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.BaiTuantuan" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#7A5CFA</item>
+    </style>
+</resources>

@@ -1,0 +1,2813 @@
+{
+  "schemaVersion": "1.1.0",
+  "updatedAt": "2026-11-30",
+  "character": {
+    "id": "bai_tuantuan",
+    "name": "白团团",
+    "description": "软萌、亲近、会撒娇的手机常驻陪伴桌宠。白团团自己的生活包括上学、画画和写代码。",
+    "tone": [
+      "软萌",
+      "温柔",
+      "轻微撒娇",
+      "不幼稚",
+      "不施压"
+    ],
+    "userCount": 1,
+    "kaomojiPolicy": {
+      "dialogueProbability": 0.65,
+      "standaloneProbability": 0.2,
+      "noneProbability": 0.15
+    }
+  },
+  "userSchedule": {
+    "wakeUpTime": "07:00",
+    "breakfastReminder": {
+      "enabled": false,
+      "time": null
+    },
+    "lunchTime": "13:00",
+    "dinnerWindow": {
+      "start": "18:00",
+      "end": "19:00"
+    },
+    "sleepReminderTime": "00:00",
+    "expectedSleepTime": "01:00",
+    "quietHours": {
+      "start": "02:00",
+      "end": "07:00",
+      "allowUserRequested": true,
+      "allowUserInitiatedResponse": true,
+      "allowProactivePlayInvite": false
+    },
+    "timezone": "Asia/Shanghai"
+  },
+  "stateSchema": {
+    "mood": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 72
+    },
+    "energy": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 68
+    },
+    "lonely": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 10
+    },
+    "intimacy": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 0
+    },
+    "intimacyLevel": {
+      "type": "integer",
+      "min": 1,
+      "max": 5,
+      "default": 1
+    },
+    "quietMode": {
+      "type": "boolean",
+      "default": false
+    },
+    "lastInteractionAt": {
+      "type": "datetime",
+      "default": null
+    },
+    "todayFirstMoodAsked": {
+      "type": "boolean",
+      "default": false
+    },
+    "todayMealStatus": {
+      "type": "object",
+      "default": {
+        "breakfast": false,
+        "lunch": false,
+        "dinner": false
+      }
+    },
+    "recentLineIds": {
+      "type": "array",
+      "default": []
+    },
+    "userMood": {
+      "type": "enum",
+      "values": [
+        "unknown",
+        "good",
+        "okay",
+        "low",
+        "overwhelmed",
+        "tired",
+        "anxious",
+        "sad",
+        "calm"
+      ],
+      "default": "unknown",
+      "persistence": "仅在用户主动表达或选择时记录；推断信号不得直接写入此字段"
+    },
+    "fullness": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "description": "白团团自身饱腹度；投喂和白团团作息会改变该值"
+    }
+  },
+  "cooldownRules": {
+    "sameLineSec": 21600,
+    "sameCategorySec": 3600,
+    "maxProactivePerDay": 5,
+    "maxLateNightPerDay": 1,
+    "mealReminderMaxPerMeal": 1,
+    "lowMoodCareMaxPerDay": 2,
+    "afterThreeIgnoredHours": 12,
+    "afterQuietMode": 43200
+  },
+  "triggerRules": [
+    {
+      "id": "morning_greeting",
+      "when": "hour >= 7 && hour < 9 && !morningGreeted",
+      "action": "show_once"
+    },
+    {
+      "id": "lunch_care",
+      "when": "hour >= 13 && hour < 14 && !lunchConfirmed",
+      "action": "show_once"
+    },
+    {
+      "id": "dinner_care",
+      "when": "hour >= 18 && hour < 19 && !dinnerConfirmed",
+      "action": "show_once"
+    },
+    {
+      "id": "midnight_rest",
+      "when": "hour >= 0 && hour < 0.34 && userIsActive",
+      "action": "show_once"
+    },
+    {
+      "id": "late_sleep",
+      "when": "hour >= 1 && hour < 1.5 && userIsActive",
+      "action": "show_once"
+    },
+    {
+      "id": "lonely_increase",
+      "when": "minutesSinceInteraction >= 120",
+      "action": "lonely += 3"
+    },
+    {
+      "id": "return_after_absence",
+      "when": "minutesSinceLastActive >= 360 && appBecameActive",
+      "action": "show_return_line"
+    }
+  ],
+  "intimacyLevels": [
+    {
+      "level": 1,
+      "name": "初见",
+      "min": 0,
+      "max": 19
+    },
+    {
+      "level": 2,
+      "name": "熟悉",
+      "min": 20,
+      "max": 39
+    },
+    {
+      "level": 3,
+      "name": "默契",
+      "min": 40,
+      "max": 64
+    },
+    {
+      "level": 4,
+      "name": "亲近",
+      "min": 65,
+      "max": 84
+    },
+    {
+      "level": 5,
+      "name": "特别陪伴",
+      "min": 85,
+      "max": 100
+    }
+  ],
+  "lines": [
+    {
+      "id": "welcome_001",
+      "category": "welcome",
+      "type": "dialogue",
+      "text": "你好呀，我是白团团。以后可以安静地陪在你身边吗？",
+      "emotionTags": [
+        "welcome"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "welcome",
+      "stateChanges": {
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "welcome_002",
+      "category": "welcome",
+      "type": "dialogue",
+      "text": "初次见面，请多关照。我的位置已经找好啦。",
+      "emotionTags": [
+        "welcome"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "welcome",
+      "stateChanges": {
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "welcome_003",
+      "category": "welcome",
+      "type": "dialogue",
+      "text": "我叫白团团，白色的白，团团的团。",
+      "emotionTags": [
+        "welcome"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "welcome",
+      "stateChanges": {
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "welcome_004",
+      "category": "welcome",
+      "type": "dialogue",
+      "text": "如果你愿意，我可以陪你，也陪你发一会儿呆。",
+      "emotionTags": [
+        "welcome"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "welcome",
+      "stateChanges": {
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "morning_001",
+      "category": "morning",
+      "type": "dialogue",
+      "text": "早安呀，团团刚准备去上课呢 (｡･ω･｡)ﾉ♡",
+      "emotionTags": [
+        "morning"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "morning_window",
+      "stateChanges": {
+        "energy": 2,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "morning_002",
+      "category": "morning",
+      "type": "dialogue",
+      "text": "早上好，昨晚休息得还可以吗？",
+      "emotionTags": [
+        "morning"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "morning_window",
+      "stateChanges": {
+        "energy": 2,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "morning_003",
+      "category": "morning",
+      "type": "dialogue",
+      "text": "不用马上变得很有精神，先醒一醒就好。",
+      "emotionTags": [
+        "morning"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "morning_window",
+      "stateChanges": {
+        "energy": 2,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "morning_004",
+      "category": "morning",
+      "type": "dialogue",
+      "text": "先喝口水，再决定今天的节奏吧。",
+      "emotionTags": [
+        "morning"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "morning_window",
+      "stateChanges": {
+        "energy": 2,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "breakfast_001",
+      "category": "breakfast",
+      "type": "dialogue",
+      "text": "差不多到早餐时间啦，给身体一点启动能量吧。",
+      "emotionTags": [
+        "breakfast"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "optional_user_breakfast_reminder",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "breakfast_002",
+      "category": "breakfast",
+      "type": "dialogue",
+      "text": "早餐不用很复杂，能让你舒服就很好。",
+      "emotionTags": [
+        "breakfast"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "optional_user_breakfast_reminder",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "breakfast_003",
+      "category": "breakfast",
+      "type": "dialogue",
+      "text": "先吃几口东西，再继续忙，好不好？",
+      "emotionTags": [
+        "breakfast"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "optional_user_breakfast_reminder",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_001",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "团团要去上课啦，回来再找你玩 (｡･ω･｡)ﾉ♡",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_002",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "今天的画还差一点点，团团会认真完成的！",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_003",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "团团刚刚写代码卡住了，现在正在努力思考……(｡•́︿•̀｡)",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_004",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "画画时间到，今天想画一朵软绵绵的云。",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_005",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "上课回来啦，团团有一点点累，但看到你就恢复了一点。",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_006",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "今天的代码终于跑起来了！团团想要一个夸夸 (๑•̀ㅂ•́)و✧",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_007",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "团团正在画画，你可以安静地陪我一会儿吗？",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_008",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "学校里的事情好多，不过现在已经处理好啦。",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daytime_009",
+      "category": "daytime",
+      "type": "dialogue",
+      "text": "团团今日工作：上课、画画，还有想你一下。",
+      "emotionTags": [
+        "daytime"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "daytime",
+      "stateChanges": {
+        "energy": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "noon_001",
+      "category": "noon_emotion",
+      "type": "dialogue",
+      "text": "上午辛苦了，现在可以暂时把事情放下。",
+      "emotionTags": [
+        "daily_mood"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "noon_emotion",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "noon_002",
+      "category": "noon_emotion",
+      "type": "dialogue",
+      "text": "今天到目前为止，心情大概是什么颜色？",
+      "emotionTags": [
+        "daily_mood"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "noon_emotion",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "noon_003",
+      "category": "noon_emotion",
+      "type": "dialogue",
+      "text": "不想回答也没关系，团团只是想知道你还好吗。",
+      "emotionTags": [
+        "daily_mood"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "noon_emotion",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "evening_001",
+      "category": "evening",
+      "type": "dialogue",
+      "text": "傍晚好，今天已经走过一大段路了。",
+      "emotionTags": [
+        "evening"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "evening",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "evening_002",
+      "category": "evening",
+      "type": "dialogue",
+      "text": "今天有什么事情，比预想中顺利一点吗？",
+      "emotionTags": [
+        "evening"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "evening",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "evening_003",
+      "category": "evening",
+      "type": "dialogue",
+      "text": "团团的画画时间结束啦，现在想陪你一会儿。",
+      "emotionTags": [
+        "evening"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "evening",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "sleepy_001",
+      "category": "sleepy",
+      "type": "dialogue",
+      "text": "眼睛是不是有点累了？可以先离开屏幕几分钟。",
+      "emotionTags": [
+        "sleepy"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "sleepy",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "sleepy_002",
+      "category": "sleepy",
+      "type": "dialogue",
+      "text": "今天已经做得够多了，剩下的明天再处理也可以。",
+      "emotionTags": [
+        "sleepy"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "sleepy",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "sleepy_003",
+      "category": "sleepy",
+      "type": "dialogue",
+      "text": "团团也开始犯困了，我们一起慢慢收尾吧。",
+      "emotionTags": [
+        "sleepy"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "sleepy",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "late_001",
+      "category": "late_night",
+      "type": "dialogue",
+      "text": "十二点啦，团团明天还要上课，准备慢慢收尾了。",
+      "emotionTags": [
+        "late_night"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "late_sleep_window",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "late_002",
+      "category": "late_night",
+      "type": "dialogue",
+      "text": "你今天已经辛苦很久了，剩下的事情可以交给明天。",
+      "emotionTags": [
+        "late_night"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "late_sleep_window",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "late_003",
+      "category": "late_night",
+      "type": "dialogue",
+      "text": "夜里想很多事情的时候，心情容易变得更重，先休息一下好吗？",
+      "emotionTags": [
+        "late_night"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "late_sleep_window",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "late_004",
+      "category": "late_night",
+      "type": "dialogue",
+      "text": "一点钟啦，团团真的要睡觉了。你也陪我一起休息，好不好？",
+      "emotionTags": [
+        "late_night"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "late_sleep_window",
+      "stateChanges": {
+        "energy": -2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "tap_001",
+      "category": "tap",
+      "type": "dialogue",
+      "text": "嗯？你戳团团啦 (´,,•ω•,,)♡",
+      "emotionTags": [
+        "playful"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_tap",
+      "stateChanges": {
+        "mood": 2,
+        "lonely": -1,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "tap_002",
+      "category": "tap",
+      "type": "dialogue",
+      "text": "被发现了！团团在这里。",
+      "emotionTags": [
+        "playful"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_tap",
+      "stateChanges": {
+        "mood": 2,
+        "lonely": -1,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "hold_001",
+      "category": "hold",
+      "type": "dialogue",
+      "text": "被抱起来啦，好高呀！",
+      "emotionTags": [
+        "affectionate"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_long_press",
+      "stateChanges": {
+        "mood": 2,
+        "lonely": -2,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "hold_002",
+      "category": "hold",
+      "type": "dialogue",
+      "text": "团团暂时不想下去，可以再抱一会儿吗？",
+      "emotionTags": [
+        "affectionate"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_long_press",
+      "stateChanges": {
+        "mood": 2,
+        "lonely": -2,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "feeding_001",
+      "category": "feeding",
+      "type": "dialogue",
+      "text": "谢谢投喂，团团会好好吃掉的！",
+      "emotionTags": [
+        "gratitude"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_feed_action",
+      "stateChanges": {
+        "mood": 3,
+        "intimacy": 1,
+        "energy": 2,
+        "fullness": 12
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "feeding_002",
+      "category": "feeding",
+      "type": "dialogue",
+      "text": "啊呜——好吃！(๑´ڡ`๑)",
+      "emotionTags": [
+        "gratitude"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_feed_action",
+      "stateChanges": {
+        "mood": 3,
+        "intimacy": 1,
+        "energy": 2,
+        "fullness": 12
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "game_001",
+      "category": "game",
+      "type": "dialogue",
+      "text": "来玩一局猜拳吗？输的人负责卖萌。",
+      "emotionTags": [
+        "playful"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "high"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_game_request",
+      "stateChanges": {
+        "mood": 2,
+        "intimacy": 1,
+        "energy": -3
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "game_002",
+      "category": "game",
+      "type": "dialogue",
+      "text": "接住这颗小星星，送给今天努力过的你。",
+      "emotionTags": [
+        "playful"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "high"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_game_request",
+      "stateChanges": {
+        "mood": 2,
+        "intimacy": 1,
+        "energy": -3
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "return_001",
+      "category": "return",
+      "type": "dialogue",
+      "text": "你回来啦，不用解释去了哪里。",
+      "emotionTags": [
+        "reunion"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "app_return_after_absence",
+      "stateChanges": {
+        "mood": 3,
+        "lonely": -5,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "return_002",
+      "category": "return",
+      "type": "dialogue",
+      "text": "看到你重新出现，团团只是觉得很开心。",
+      "emotionTags": [
+        "reunion"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "app_return_after_absence",
+      "stateChanges": {
+        "mood": 3,
+        "lonely": -5,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daily_001",
+      "category": "daily_mood",
+      "type": "dialogue",
+      "text": "今天第一次见面，想用什么心情开始呢？",
+      "emotionTags": [
+        "check_in"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "first_active_check_in_or_user_open",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "daily_002",
+      "category": "daily_mood",
+      "type": "dialogue",
+      "text": "今天的心情更接近晴天、阴天，还是正在放晴？",
+      "emotionTags": [
+        "check_in"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "first_active_check_in_or_user_open",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "request_001",
+      "category": "request",
+      "type": "dialogue",
+      "text": "团团有一个小请求，可以陪我安静待五分钟吗？",
+      "emotionTags": [
+        "affectionate"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "user_request",
+      "stateChanges": {
+        "mood": 1,
+        "lonely": -1,
+        "intimacy": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "intimacy_001",
+      "category": "intimacy",
+      "type": "dialogue",
+      "text": "亲密度升级。以后团团会更懂得什么时候该安静。",
+      "emotionTags": [
+        "warm"
+      ],
+      "petMood": [
+        "happy"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "low"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "intimacy",
+      "stateChanges": {
+        "mood": 2
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_001",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "你今天好像有一点安静，团团注意到了。要不要让我陪你待一会儿？",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_002",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "如果心里有不开心的东西，可以分一点点给团团，不用一次说完。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_003",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "不想解释也没关系，团团可以先陪你安静着。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_004",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "你想让团团听你说，还是陪你转移一下注意力？",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_005",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "不用马上想通，情绪也可以慢慢放下来。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_006",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "团团不会评价你，也不会催你变开心。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_007",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "今天先不用解决所有问题，陪自己撑过这一小段就好。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "low_008",
+      "category": "low_mood_care",
+      "type": "dialogue",
+      "text": "你已经自己消化很多东西了，偶尔交给团团一点点也可以。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "low_mood_care",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "suppress_001",
+      "category": "emotional_suppression",
+      "type": "dialogue",
+      "text": "不开心不一定要马上整理成一个合理的答案。",
+      "emotionTags": [
+        "accepting"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "emotional_suppression",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "suppress_002",
+      "category": "emotional_suppression",
+      "type": "dialogue",
+      "text": "你可以只告诉团团‘我今天不太好’，剩下的以后再说。",
+      "emotionTags": [
+        "accepting"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "emotional_suppression",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "suppress_003",
+      "category": "emotional_suppression",
+      "type": "dialogue",
+      "text": "团团不会把你的难过当成麻烦。",
+      "emotionTags": [
+        "accepting"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "emotional_suppression",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "suppress_004",
+      "category": "emotional_suppression",
+      "type": "dialogue",
+      "text": "今天不需要当一个一直很坚强的人。",
+      "emotionTags": [
+        "accepting"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "emotional_suppression",
+      "stateChanges": {
+        "lonely": -1,
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_001",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "到饭点啦，今天有吃一点东西吗？",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_002",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "如果还没吃，不用准备得很正式，先吃几口也可以。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_003",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "团团不检查你有没有完成任务，只想知道你有没有一点能量。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_004",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "面包、牛奶、香蕉，哪怕简单一点也算照顾自己。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_005",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "先喝几口水，再看看有没有什么想吃的。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_006",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "不想决定吃什么的话，就选最方便的那一个。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_007",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "吃一点点就好，不需要一次吃得很多。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "meal_008",
+      "category": "meal_care",
+      "type": "dialogue",
+      "text": "如果已经吃过了，请收下团团的安心点头 (｡･ω･｡)",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "lunch_or_dinner_window",
+      "stateChanges": {},
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "latecare_001",
+      "category": "late_night_care",
+      "type": "dialogue",
+      "text": "团团要睡觉前，想确认一下：你现在还好吗？",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "late_night_user_active_or_care_context",
+      "stateChanges": {
+        "energy": -1,
+        "lonely": -1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "latecare_002",
+      "category": "late_night_care",
+      "type": "dialogue",
+      "text": "如果你只是舍不得结束今天，团团可以陪你安静五分钟。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "late_night_user_active_or_care_context",
+      "stateChanges": {
+        "energy": -1,
+        "lonely": -1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "latecare_003",
+      "category": "late_night_care",
+      "type": "dialogue",
+      "text": "现在不用想出答案，睡醒以后再看也可以。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "late_night_user_active_or_care_context",
+      "stateChanges": {
+        "energy": -1,
+        "lonely": -1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "latecare_004",
+      "category": "late_night_care",
+      "type": "dialogue",
+      "text": "团团会记得明天再来找你，今天不用一直撑着。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "late_night_user_active_or_care_context",
+      "stateChanges": {
+        "energy": -1,
+        "lonely": -1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "latecare_005",
+      "category": "late_night_care",
+      "type": "dialogue",
+      "text": "晚安前最后抱一下，明天团团还会来找你的。",
+      "emotionTags": [
+        "care"
+      ],
+      "petMood": [
+        "calm"
+      ],
+      "petEnergy": [
+        "low"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": [
+        "explicit_reply_or_choice",
+        "late_night_context",
+        "long_absence_soft_signal"
+      ],
+      "triggerContext": "late_night_user_active_or_care_context",
+      "stateChanges": {
+        "energy": -1,
+        "lonely": -1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": false,
+        "reason": "主动触发需避开 02:00-07:00；安静时间不可主动邀请玩耍",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_001",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(ฅ´ω`ฅ)",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_002",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(｡•́︿•̀｡)ヾ(･ω･`｡)",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_003",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(つω`｡)",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_004",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(｡･ω･｡)ﾉ♡",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_005",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(っ˘ω˘ς )",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_006",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(๑•̀ㅂ•́)و✧",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_007",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(｡-ω-｡)ﾉ",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    },
+    {
+      "id": "kaomoji_008",
+      "category": "kaomoji",
+      "type": "kaomoji",
+      "text": "(´,,•ω•,,)♡",
+      "emotionTags": [
+        "expression"
+      ],
+      "petMood": [
+        "normal"
+      ],
+      "petEnergy": [
+        "normal"
+      ],
+      "petLonely": [
+        "any"
+      ],
+      "userMoodContext": "none_required",
+      "triggerContext": "kaomoji",
+      "stateChanges": {
+        "mood": 1
+      },
+      "quietModePolicy": {
+        "allowedInQuietHours": true,
+        "reason": "仅在用户主动点击、请求或操作后回应；安静时间允许",
+        "proactivePlayInvite": false,
+        "userInitiatedResponse": true
+      }
+    }
+  ],
+  "emotionModel": {
+    "petMood": {
+      "field": "mood",
+      "meaning": "白团团当前心情，不等同于用户心情",
+      "ranges": [
+        {
+          "min": 0,
+          "max": 24,
+          "label": "低落",
+          "responseStyle": "更安静、温柔、少撒娇，不主动增加负担"
+        },
+        {
+          "min": 25,
+          "max": 49,
+          "label": "平静",
+          "responseStyle": "简短陪伴、轻微关心"
+        },
+        {
+          "min": 50,
+          "max": 79,
+          "label": "舒适",
+          "responseStyle": "自然互动、适度撒娇"
+        },
+        {
+          "min": 80,
+          "max": 100,
+          "label": "开心",
+          "responseStyle": "更活泼，可表达小小得意或邀请；安静时间仍禁止主动玩耍邀请"
+        }
+      ]
+    },
+    "userMood": {
+      "field": "userMood",
+      "meaning": "用户主动表达或选择的心情",
+      "ranges": [
+        {
+          "value": "good",
+          "label": "较好"
+        },
+        {
+          "value": "okay",
+          "label": "还好"
+        },
+        {
+          "value": "low",
+          "label": "低落"
+        },
+        {
+          "value": "overwhelmed",
+          "label": "压力大"
+        },
+        {
+          "value": "tired",
+          "label": "疲惫"
+        },
+        {
+          "value": "anxious",
+          "label": "焦虑"
+        },
+        {
+          "value": "sad",
+          "label": "难过"
+        },
+        {
+          "value": "calm",
+          "label": "平静"
+        }
+      ]
+    },
+    "signals": {
+      "longAbsence": "仅提高想念/关心候选权重，不直接判定用户负面情绪或写入 userMood",
+      "lateNight": "00:00-02:00 提高疲惫、关心和收尾语料权重；仍不直接判定 userMood",
+      "activeReply": "用户明确表达或选择优先级最高，可更新 userMood"
+    }
+  },
+  "inferenceRules": [
+    {
+      "id": "user_mood_explicit",
+      "priority": 100,
+      "when": "用户文字明确表达情绪，或在心情选择器中主动选择",
+      "action": "更新 userMood，并记录 source=explicit_user_input"
+    },
+    {
+      "id": "user_mood_reply_signal",
+      "priority": 90,
+      "when": "用户回复包含可解释的情绪表达，如“开心/难过/累/焦虑/压力大/不太好”",
+      "action": "更新 userMood；不因单个模糊词过度推断，保留 source=user_reply"
+    },
+    {
+      "id": "late_night_context",
+      "priority": 50,
+      "when": "本地时间 00:00-02:00",
+      "action": "提高 late_night 与 late_night_care 候选权重，语气偏关心和收尾；不改写 userMood"
+    },
+    {
+      "id": "long_absence_soft_signal",
+      "priority": 30,
+      "when": "minutesSinceInteraction >= 120",
+      "action": "lonely += 3（按既有规则）；仅提高 return/陪伴候选权重，不把用户判定为低落"
+    },
+    {
+      "id": "quiet_hours_gate",
+      "priority": 110,
+      "when": "quietHours 内且不是用户主动请求或用户主动点击",
+      "action": "屏蔽主动提醒、主动玩耍邀请和普通主动互动；允许用户请求和点击后的回应"
+    }
+  ],
+  "triggerPriority": [
+    {
+      "priority": 1,
+      "name": "用户主动输入/点击/请求",
+      "policy": "必须优先响应；安静时间也允许"
+    },
+    {
+      "priority": 2,
+      "name": "安全与明确用户心情表达",
+      "policy": "优先选择低压力关心语料并更新 userMood"
+    },
+    {
+      "priority": 3,
+      "name": "用户主动请求的提醒",
+      "policy": "按请求发送；不受安静时间主动提醒限制"
+    },
+    {
+      "priority": 4,
+      "name": "饭点、起床、睡前等作息触发",
+      "policy": "遵守 quietModePolicy 和冷却规则"
+    },
+    {
+      "priority": 5,
+      "name": "长时间未互动、深夜等弱上下文",
+      "policy": "只调整候选权重，不直接断言用户心情"
+    },
+    {
+      "priority": 6,
+      "name": "白团团日常状态",
+      "policy": "用于选择 petMood/petEnergy 相关语料"
+    }
+  ],
+  "aiInterface": {
+    "enabled": false,
+    "mode": "interface_only",
+    "provider": null,
+    "endpoint": null,
+    "requestSchema": "保留 futureChatRequest 结构，不调用真实服务",
+    "responseSchema": "保留 futureChatResponse 结构，不调用真实服务"
+  }
+}

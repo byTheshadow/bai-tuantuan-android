@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">白团团</string>
+    <string name="overlay_channel_name">白团团悬浮陪伴</string>
+    <string name="overlay_channel_description">保持白团团悬浮窗运行</string>
+    <string name="overlay_notification_title">白团团正在陪着你</string>
+    <string name="overlay_notification_text">点击返回白团团设置</string>
+</resources>
