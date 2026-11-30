@@ -28,6 +28,7 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val dinnerStart = stringPreferencesKey("dinner_start")
         val dinnerEnd = stringPreferencesKey("dinner_end")
         val sleepTime = stringPreferencesKey("sleep_time")
+        val lastProactiveReminder = stringPreferencesKey("last_proactive_reminder")
     }
 
     override suspend fun readPetState(): PetState {
@@ -69,4 +70,7 @@ class AppPreferences(private val context: Context) : LocalStateStore {
     } }
     override suspend fun readUserName() = context.dataStore.data.first()[Keys.userName]
     override suspend fun saveUserName(name: String) { context.dataStore.edit { it[Keys.userName] = name.trim() } }
+
+    suspend fun readLastProactiveReminder(): String? = context.dataStore.data.first()[Keys.lastProactiveReminder]
+    suspend fun saveLastProactiveReminder(key: String) { context.dataStore.edit { it[Keys.lastProactiveReminder] = key } }
 }

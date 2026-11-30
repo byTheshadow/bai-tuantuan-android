@@ -6,9 +6,16 @@ import android.graphics.PixelFormat
 import android.os.IBinder
 import android.provider.Settings
 import android.view.WindowManager
+import android.os.Handler
+import android.os.Looper
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import com.baituantuan.pet.MainActivity
 import com.baituantuan.pet.R
 import com.baituantuan.pet.engine.LocalSpeechEngine
+import com.baituantuan.pet.engine.AndroidFeedbackPlayer
 import com.baituantuan.pet.data.AppPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,15 +25,21 @@ class PetOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: PetOverlayView? = null
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val handler = Handler(Looper.getMainLooper())
+    private val feedback = AndroidFeedbackPlayer()
+    private val reminderTick = object : Runnable {
+        override fun run() { checkProactiveReminder(); handler.postDelayed(this, 30_000L) }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification())
-        if (Settings.canDrawOverlays(this)) showOverlay()
+        if (Settings.canDrawOverlays(this)) { showOverlay(); handler.post(reminderTick) }
     }
 
     private fun showOverlay() {
+        if (overlayView != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val prefs = AppPreferences(this)
         val speech = LocalSpeechEngine(this)
@@ -34,12 +47,12 @@ class PetOverlayService : Service() {
             scope.launch {
                 val state = prefs.readPetState()
                 val line = speech.choose("tap", state, true)
-                val next = state.copy(mood = (state.mood + 2).coerceAtMost(100), lonely = (state.lonely - 1).coerceAtLeast(0), intimacy = (state.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
+                val next = applyChanges(state.copy(mood = (state.mood + 2).coerceAtMost(100), lonely = (state.lonely - 1).coerceAtLeast(0), intimacy = (state.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis()), line?.stateChanges.orEmpty())
                 prefs.savePetState(next)
-                line?.let { android.os.Handler(mainLooper).post { overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() } }
+                line?.let { android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() } }
             }
         }, onLongPress = {
-            scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { overlayView?.showStatus(state) } }
+            scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showStatus(state) } }
         })
         val params = WindowManager.LayoutParams(
             520, 330, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -49,7 +62,52 @@ class PetOverlayService : Service() {
         runCatching { windowManager?.addView(overlayView, params) }
     }
 
-    override fun onDestroy() { overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
+    private fun checkProactiveReminder() {
+        if (!Settings.canDrawOverlays(this)) return
+        val now = Calendar.getInstance()
+        val hour = now.get(Calendar.HOUR_OF_DAY)
+        if (hour in 2..6) return
+        scope.launch {
+            val schedule = prefs.readSchedule()
+            val trigger = matchingTrigger(schedule)
+            if (trigger != null) {
+                val key = "${dateKey()}_${SimpleDateFormat("HH:mm", Locale.US).format(Date())}_$trigger"
+                if (prefs.readLastProactiveReminder() == key) return@launch
+                val state = prefs.readPetState()
+                val line = LocalSpeechEngine(this@PetOverlayService).choose(trigger, state, false) ?: return@launch
+                prefs.saveLastProactiveReminder(key)
+                prefs.savePetState(applyChanges(state, line.stateChanges))
+                android.os.Handler(mainLooper).post {
+                    feedback.play("reminder")
+                    overlayView?.bounce()
+                    overlayView?.showBubble(line.text)
+                }
+            }
+        }
+    }
+
+    private fun matchingTrigger(schedule: com.baituantuan.pet.data.UserSchedule): String? {
+        val now = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+        return when {
+            now == schedule.wakeUpTime -> "morning"
+            schedule.breakfastReminderEnabled && now == schedule.breakfastReminderTime -> "breakfast"
+            now == schedule.lunchTime -> "meal"
+            now == schedule.dinnerStart -> "meal"
+            now == schedule.expectedSleepTime -> "sleep"
+            else -> null
+        }
+    }
+
+    private fun applyChanges(state: com.baituantuan.pet.data.PetState, changes: Map<String, Int>): com.baituantuan.pet.data.PetState = state.copy(
+        mood = (state.mood + (changes["mood"] ?: 0)).coerceIn(0, 100),
+        energy = (state.energy + (changes["energy"] ?: 0)).coerceIn(0, 100),
+        lonely = (state.lonely + (changes["lonely"] ?: 0)).coerceIn(0, 100),
+        intimacy = (state.intimacy + (changes["intimacy"] ?: 0)).coerceIn(0, 100)
+    )
+
+    private fun dateKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    override fun onDestroy() { handler.removeCallbacks(reminderTick); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun notification() = Notification.Builder(this, CHANNEL_ID)

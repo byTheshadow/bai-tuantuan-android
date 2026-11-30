@@ -10,9 +10,12 @@ import android.widget.Toast
 import android.widget.TextView
 import android.graphics.drawable.GradientDrawable
 import android.view.WindowManager
+import android.view.View
 import android.view.ViewConfiguration
 import android.os.Handler
 import android.os.Looper
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import com.baituantuan.pet.R
 import com.baituantuan.pet.data.PetState
 import kotlin.math.abs
@@ -45,6 +48,21 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         addView(petImage, LayoutParams(220, 220).apply { leftMargin = 0; topMargin = 42 })
         addView(speechBubble, LayoutParams(275, 72).apply { leftMargin = 225; topMargin = 20 })
         addView(statusPanel, LayoutParams(275, 190).apply { leftMargin = 225; topMargin = 105 })
+        startBreathing()
+    }
+
+    private fun startBreathing() {
+        ObjectAnimator.ofFloat(petImage, View.SCALE_X, 1f, 1.035f).apply {
+            duration = 1800; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
+        }.start()
+        ObjectAnimator.ofFloat(petImage, View.SCALE_Y, 1f, 1.035f).apply {
+            duration = 1800; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
+        }.start()
+    }
+
+    fun bounce() {
+        petImage.animate().translationY(-12f).scaleX(1.08f).scaleY(1.08f).setDuration(130)
+            .withEndAction { petImage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(180).start() }.start()
     }
 
     fun showStatus(state: PetState) {
@@ -83,6 +101,8 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressTask)
                 if (!moved && !longPressed) {
+                    bounce()
+                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     Toast.makeText(context, "团团收到啦", Toast.LENGTH_SHORT).show()
                     onTap()
                 }

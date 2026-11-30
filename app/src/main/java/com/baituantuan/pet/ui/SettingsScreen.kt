@@ -13,10 +13,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.UserSchedule
+import com.baituantuan.pet.data.UserMood
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
+fun SettingsScreen(schedule: UserSchedule, userMood: UserMood = UserMood.UNKNOWN, onSave: (UserSchedule) -> Unit, onMoodSave: (UserMood) -> Unit = {}) {
     var current by remember(schedule) { mutableStateOf(schedule) }
     var sheet by remember { mutableStateOf<String?>(null) }
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCFFFFFFF))) {
@@ -29,6 +30,9 @@ fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
                 PlanTile(Modifier.weight(1f), "🤫", "安静", "02:00–07:00") { sheet = "quiet" }
             }
             Text(if (current.breakfastReminderEnabled) "🥐 早餐提醒：${current.breakfastReminderTime ?: "08:00"}" else "🥐 早餐：团团自己吃，不打扰你", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399))
+            Text("今天的你感觉怎么样？", style = MaterialTheme.typography.titleMedium, color = Color(0xFF2E3A6B))
+            Text("只在你主动选择后记录，团团不会擅自替你下结论。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399))
+            MoodChoices(userMood, onMoodSave)
         }
     }
     if (sheet != null) {
@@ -44,6 +48,23 @@ fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
                 Button(onClick = { onSave(current); sheet = null }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Text("保存") }
             }
         }
+    }
+}
+
+@Composable
+private fun MoodChoices(selected: UserMood, onSelected: (UserMood) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            UserMood.GOOD to "开心", UserMood.OKAY to "还好", UserMood.CALM to "平静", UserMood.TIRED to "疲惫",
+            UserMood.LOW to "低落", UserMood.OVERWHELMED to "压力大", UserMood.ANXIOUS to "焦虑", UserMood.SAD to "难过"
+        ).chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { (mood, label) ->
+                    FilterChip(selected = selected == mood, onClick = { onSelected(mood) }, label = { Text(label) }, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        TextButton(onClick = { onSelected(UserMood.UNKNOWN) }) { Text("暂不记录") }
     }
 }
 

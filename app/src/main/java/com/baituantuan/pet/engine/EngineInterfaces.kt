@@ -2,7 +2,12 @@ package com.baituantuan.pet.engine
 
 import com.baituantuan.pet.data.PetState
 
-data class SpeechLine(val id: String, val text: String, val emotionTags: List<String> = emptyList())
+data class SpeechLine(
+    val id: String,
+    val text: String,
+    val emotionTags: List<String> = emptyList(),
+    val stateChanges: Map<String, Int> = emptyMap()
+)
 interface SpeechEngine { fun choose(trigger: String, state: PetState, userInitiated: Boolean): SpeechLine? }
 interface ReminderEngine { fun canProactivelySpeak(nowMinutes: Int, quietHours: Boolean): Boolean }
 interface SoundEffectPlayer { fun play(effect: String) }
