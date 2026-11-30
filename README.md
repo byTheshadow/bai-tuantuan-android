@@ -28,9 +28,9 @@ app/src/main/java/com/baituantuan/pet/
   ui/         后续拆分的 Compose 页面
 app/src/main/res/
   drawable/   站立默认角色与通知图标
-  raw/        white-tuantu-speech-v1.json
+  raw/        white_tuantu_speech_v1.json
 ```
 
 ## 资料复用说明
 
-`white-tuantu-speech-v1.json` 保留原始 80 条文本及 emotion/state/trigger 元数据；资源 `pet_standing_default.png` 来源于资料区的“站立默认.png”。后续将继续按透明背景 PNG、代码动画和本地优先原则扩展。
+`white_tuantu_speech_v1.json` 保留原始 80 条文本及 emotion/state/trigger 元数据；资源 `pet_standing_default.png` 来源于资料区的“站立默认.png”。后续将继续按透明背景 PNG、代码动画和本地优先原则扩展。
