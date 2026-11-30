@@ -22,9 +22,9 @@ fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
             Text("团团的陪伴计划", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2E3A6B))
             Text("点开一项，团团会把细节收进小抽屉里。", color = Color(0xFF6B7399))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                PlanTile("🌤", "作息", "${current.wakeUpTime} 起 · ${current.expectedSleepTime} 睡") { sheet = "sleep" }
-                PlanTile("🍚", "吃饭", "${current.lunchTime} · ${current.dinnerStart}") { sheet = "meals" }
-                PlanTile("🤫", "安静", "02:00–07:00") { sheet = "quiet" }
+                PlanTile(Modifier.weight(1f), "🌤", "作息", "${current.wakeUpTime} 起 · ${current.expectedSleepTime} 睡") { sheet = "sleep" }
+                PlanTile(Modifier.weight(1f), "🍚", "吃饭", "${current.lunchTime} · ${current.dinnerStart}") { sheet = "meals" }
+                PlanTile(Modifier.weight(1f), "🤫", "安静", "02:00–07:00") { sheet = "quiet" }
             }
             Text(if (current.breakfastReminderEnabled) "🥐 早餐提醒：${current.breakfastReminderTime ?: "08:00"}" else "🥐 早餐：团团自己吃，不打扰你", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399))
         }
@@ -46,8 +46,8 @@ fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
 }
 
 @Composable
-private fun PlanTile(icon: String, title: String, detail: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.weight(1f), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCCFFFFFF))) {
+private fun PlanTile(modifier: Modifier, icon: String, title: String, detail: String, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCCFFFFFF))) {
         Column(Modifier.padding(12.dp)) { Text(icon, style = MaterialTheme.typography.titleLarge); Text(title, color = Color(0xFF2E3A6B)); Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399), maxLines = 1) }
     }
 }
