@@ -2,6 +2,9 @@ package com.baituantuan.pet.overlay
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.ImageView
@@ -34,6 +37,26 @@ private class BoundedScrollView(context: Context) : ScrollView(context) {
     }
 }
 
+private class RingStatView(context: Context, private val label: String, private val color: Int) : View(context) {
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 9f; color = Color.argb(50, 90, 166, 242) }
+    private val progress = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 9f; strokeCap = Paint.Cap.ROUND; this.color = color }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD; textSize = 18f; this.color = Color.rgb(62, 76, 112) }
+    private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 12f; this.color = Color.rgb(140, 152, 182) }
+    private var value = 0
+    fun setValue(next: Int) { value = next.coerceIn(0, 100); invalidate() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val centerX = width / 2f
+        val radius = min(width, height - 28) / 2f - 7f
+        val centerY = radius + 7f
+        val bounds = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
+        canvas.drawArc(bounds, 0f, 360f, false, track)
+        canvas.drawArc(bounds, -90f, 360f * value / 100f, false, progress)
+        canvas.drawText(value.toString(), centerX, centerY + 6f, text)
+        canvas.drawText(label, centerX, height - 4f, caption)
+    }
+}
+
 class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit, private val onMoodSelected: (UserMood) -> Unit, private val onPatHead: () -> Unit) : FrameLayout(context) {
     private var downRawX = 0f
     private var downRawY = 0f
@@ -53,13 +76,51 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         setTextColor(Color.rgb(46, 58, 107)); textSize = 14f; gravity = Gravity.CENTER
         includeFontPadding = true; minHeight = 76; maxLines = 4; setPadding(16, 14, 16, 14); background = rounded(Color.argb(242, 255, 255, 255), 20f)
     }
-    private val statusText = TextView(context).apply {
-        setTextColor(Color.rgb(46, 58, 107)); textSize = 13f; gravity = Gravity.CENTER_VERTICAL
-        setPadding(16, 12, 16, 4)
+    private val statusAvatar = ImageView(context).apply {
+        adjustViewBounds = true
+        contentDescription = "白团团当前状态"
     }
+    private val feelText = TextView(context).apply {
+        setTextColor(Color.rgb(242, 114, 159)); textSize = 13f
+    }
+    private val activityText = TextView(context).apply {
+        setTextColor(Color.rgb(140, 152, 182)); textSize = 12f
+    }
+    private val moodRing = RingStatView(context, "心情", Color.rgb(255, 158, 196))
+    private val energyRing = RingStatView(context, "精力", Color.rgb(90, 166, 242))
+    private val lonelyRing = RingStatView(context, "想你", Color.rgb(183, 155, 255))
+    private val intimacyRing = RingStatView(context, "亲密", Color.rgb(242, 114, 159))
+    private val fullnessRing = RingStatView(context, "饱腹", Color.rgb(104, 187, 219))
     private val statusContent = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, 12)
-        addView(statusText, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(14, 14, 14, 4)
+            addView(statusAvatar, LinearLayout.LayoutParams(72, 72).apply { marginEnd = 10 })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(context).apply { text = "白团团"; setTextColor(Color.rgb(62, 76, 112)); textSize = 19f; typeface = android.graphics.Typeface.DEFAULT_BOLD })
+                addView(feelText, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = 3 })
+                addView(activityText, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = 4 })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        addView(header, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(8, 6, 8, 2)
+            addView(moodRing, LinearLayout.LayoutParams(0, 88, 1f))
+            addView(energyRing, LinearLayout.LayoutParams(0, 88, 1f))
+            addView(lonelyRing, LinearLayout.LayoutParams(0, 88, 1f))
+        }, LinearLayout.LayoutParams(-1, 94))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(56, 0, 56, 2)
+            addView(intimacyRing, LinearLayout.LayoutParams(0, 88, 1f))
+            addView(fullnessRing, LinearLayout.LayoutParams(0, 88, 1f))
+        }, LinearLayout.LayoutParams(-1, 94))
+        addView(Button(context).apply {
+            text = "🤍  摸摸头"
+            setTextColor(Color.rgb(242, 114, 159)); textSize = 15f
+            background = rounded(Color.rgb(255, 217, 231), 22f)
+            setOnClickListener { onPatHead() }
+        }, LinearLayout.LayoutParams(-1, 52).apply { setMargins(14, 4, 14, 8) })
         val label = TextView(context).apply { text = "现在的你感觉怎么样？"; setTextColor(Color.rgb(107, 115, 153)); textSize = 12f; setPadding(16, 0, 16, 4) }
         addView(label, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         val moodRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(10, 0, 10, 0) }
@@ -70,14 +131,11 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             }, LinearLayout.LayoutParams(0, 38, 1f).apply { marginStart = 2; marginEnd = 2 })
         }
         addView(moodRow, LinearLayout.LayoutParams(-1, 48))
-        addView(Button(context).apply {
-            text = "🤍  摸摸头"
-            setOnClickListener { onPatHead() }
-        }, LinearLayout.LayoutParams(-1, 48).apply { setMargins(12, 8, 12, 0) })
     }
     private val statusPanel = BoundedScrollView(context).apply {
         setPadding(0, 0, 0, 8)
-        background = rounded(Color.argb(244, 246, 242, 255), 24f); visibility = GONE
+        background = rounded(Color.argb(248, 255, 255, 255), 28f).apply { setStroke(3, Color.rgb(198, 221, 246)) }
+        elevation = 16f; visibility = GONE
         addView(statusContent, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
     }
     private var currentState = PetState()
@@ -89,6 +147,9 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         val panelWidth = min(380, max(270, resources.displayMetrics.widthPixels - 250))
         addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply { leftMargin = 220; topMargin = 135 })
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
+        setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
+        statusPanel.setOnClickListener { }
+        speechBubble.setOnClickListener { }
         startBreathing()
     }
 
@@ -108,10 +169,15 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
 
     fun showStatus(state: PetState) {
         currentState = state
-        statusText.text = "白团团的状态\n${moodText(state)} · ${activityFor(state)}\n\n心情 ${state.mood}　精力 ${state.energy}\n想你 ${state.lonely}　亲密 ${state.intimacy}\n饱腹 ${state.fullness}"
+        feelText.text = "现在 ${moodText(state)}"
+        activityText.text = "正在${activityFor(state)}"
+        statusAvatar.setImageResource(poseForState(state))
+        moodRing.setValue(state.mood); energyRing.setValue(state.energy); lonelyRing.setValue(state.lonely)
+        intimacyRing.setValue(state.intimacy); fullnessRing.setValue(state.fullness)
         statusPanel.visibility = VISIBLE
         speechBubble.text = "被你摸到啦，团团会安静陪着你。"
     }
+    fun hideStatus() { statusPanel.visibility = GONE }
     fun showMoodSaved(label: String) { speechBubble.text = "收到啦，团团会记得你现在的感觉：$label"; bounce() }
     fun showBubble(text: String) { speechBubble.text = text }
     fun updateState(state: PetState) { currentState = state; if (statusPanel.visibility == VISIBLE) showStatus(state); setPoseForState(state) }
@@ -130,8 +196,11 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         if (durationMs > 0) handler.postDelayed({ if (token == temporaryPoseToken) setPoseForState(currentState) }, durationMs)
     }
     private fun setPoseForState(state: PetState) {
+        petImage.setImageResource(poseForState(state))
+    }
+    private fun poseForState(state: PetState): Int {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val pose = when {
+        return when {
             state.energy < 30 || hour >= 23 || hour < 7 -> R.drawable.pet_sleepy
             state.fullness < 35 -> R.drawable.pet_eating
             hour in 7..12 -> R.drawable.pet_school
@@ -139,7 +208,6 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             state.mood >= 80 -> R.drawable.pet_happy
             else -> R.drawable.pet_companion
         }
-        petImage.setImageResource(pose)
     }
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
     private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }
