@@ -243,8 +243,8 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
                     performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     Toast.makeText(context, "团团收到啦", Toast.LENGTH_SHORT).show()
                     onTap()
+                    performClick()
                 }
-                performClick()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> return true
