@@ -40,7 +40,7 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     private val speechBubble = TextView(context).apply {
         text = "团团在这里呢，等你来摸摸。"
         setTextColor(Color.rgb(46, 58, 107)); textSize = 14f; gravity = Gravity.CENTER
-        setPadding(14, 8, 14, 8); background = rounded(Color.argb(242, 255, 255, 255), 20f)
+        includeFontPadding = true; minHeight = 76; maxLines = 4; setPadding(16, 14, 16, 14); background = rounded(Color.argb(242, 255, 255, 255), 20f)
     }
     private val statusText = TextView(context).apply {
         setTextColor(Color.rgb(46, 58, 107)); textSize = 13f; gravity = Gravity.CENTER_VERTICAL
@@ -64,8 +64,9 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     init {
         setBackgroundColor(Color.TRANSPARENT)
         addView(petImage, LayoutParams(220, 220).apply { leftMargin = 0; topMargin = 42 })
-        addView(speechBubble, LayoutParams(275, 72).apply { leftMargin = 225; topMargin = 20 })
-        addView(statusPanel, LayoutParams(275, 275).apply { leftMargin = 225; topMargin = 105 })
+        addView(speechBubble, LayoutParams(350, LayoutParams.WRAP_CONTENT).apply { leftMargin = 10; topMargin = 0 })
+        addView(statusPanel, LayoutParams(320, 275).apply { leftMargin = 225; topMargin = 135 })
+        petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         startBreathing()
     }
 
@@ -94,7 +95,7 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }
     private fun activityFor(state: PetState) = when { state.energy < 30 -> "准备睡觉"; state.fullness < 30 -> "肚肚空空"; state.mood > 80 -> "轻松画画"; else -> "上学 / 写代码" }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
+    private fun handleTouchEvent(event: MotionEvent): Boolean {
         val params = layoutParams as? WindowManager.LayoutParams ?: return true
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         when (event.actionMasked) {
@@ -132,6 +133,8 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         }
         return true
     }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean = handleTouchEvent(event)
 
     override fun performClick(): Boolean {
         super.performClick()

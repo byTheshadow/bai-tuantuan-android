@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -70,8 +71,8 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxWidth().height(290.dp), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(220.dp).background(Brush.radialGradient(listOf(Color(0xF9FFFFFF), Color(0x8ABFE9F7), Color.Transparent)), RoundedCornerShape(999.dp)))
                         Image(painterResource(R.drawable.pet_standing_default), "白团团", modifier = Modifier.size(210.dp), contentScale = ContentScale.Fit)
-                        Surface(Modifier.align(Alignment.CenterEnd).widthIn(max = 170.dp), color = Color(0xEFFFFFFF), shape = RoundedCornerShape(20.dp), shadowElevation = 7.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
-                            Text(if (name == null) "团团在这里呢，等你来摸摸。" else "${name}，团团在这里呢。", Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall, color = Color(0xFF2E3A6B))
+                        Surface(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).widthIn(min = 190.dp, max = 280.dp), color = Color(0xEFFFFFFF), shape = RoundedCornerShape(20.dp), shadowElevation = 7.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
+                            Text(if (name == null) "团团在这里呢，等你来摸摸。" else "${name}，团团在这里呢。", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp), color = Color(0xFF2E3A6B), softWrap = true, maxLines = 3)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +113,7 @@ class MainActivity : ComponentActivity() {
             OutlinedButton(onClick = { stopService(Intent(this@MainActivity, PetOverlayService::class.java)); running = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("停止悬浮窗") }
                         }
                     }
-                    TextButton(onClick = { showSettings = !showSettings }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
+                    Button(onClick = { showSettings = !showSettings }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
                     if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated); if (running) startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)) } }
                 }
             }

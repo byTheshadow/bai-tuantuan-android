@@ -66,7 +66,7 @@ class PetOverlayService : Service() {
             }
         })
         val params = WindowManager.LayoutParams(
-            520, 330, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            600, 430, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 220 }
