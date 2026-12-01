@@ -26,6 +26,7 @@ class PetOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: PetOverlayView? = null
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val prefs by lazy { AppPreferences(applicationContext) }
     private val handler = Handler(Looper.getMainLooper())
     private val feedback = AndroidFeedbackPlayer()
     private val reminderCheck = Runnable { checkProactiveReminderAndScheduleNext() }
@@ -45,7 +46,6 @@ class PetOverlayService : Service() {
     private fun showOverlay() {
         if (overlayView != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val prefs = AppPreferences(this)
         val speech = LocalSpeechEngine(this)
         overlayView = PetOverlayView(this, onTap = {
             scope.launch {
