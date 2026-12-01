@@ -61,10 +61,13 @@ class PetOverlayService : Service() {
             scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.updateState(state); overlayView?.showStatus(state) } }
         }, onMoodSelected = { mood ->
             scope.launch {
-                val state = prefs.readPetState().copy(userMood = mood, lastInteractionAt = System.currentTimeMillis())
+                val current = prefs.readPetState()
+                val trigger = when (mood) { UserMood.GOOD -> "user_mood_good"; UserMood.OKAY -> "user_mood_okay"; UserMood.TIRED -> "user_mood_tired"; UserMood.LOW -> "user_mood_low"; else -> "user_mood_okay" }
+                val line = LocalSpeechEngine(this@PetOverlayService).choose(trigger, current.copy(userMood = mood), true)
+                val state = applyChanges(current.copy(userMood = mood, lastInteractionAt = System.currentTimeMillis()), line?.stateChanges.orEmpty())
                 prefs.savePetState(state)
                 val label = when (mood) { UserMood.GOOD -> "开心"; UserMood.OKAY -> "还好"; UserMood.TIRED -> "有点累"; UserMood.LOW -> "低落"; else -> "现在的感觉" }
-                android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showMoodSaved(label) }
+                android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.updateState(state); overlayView?.showPoseFor(if (mood == UserMood.GOOD) "happy" else if (mood == UserMood.LOW) "companion" else "tap"); overlayView?.showMoodSaved(line?.text ?: "收到啦，团团会记得你现在的感觉：$label") }
             }
         }, onPatHead = {
             scope.launch {
@@ -81,7 +84,11 @@ class PetOverlayService : Service() {
                     feedback.play("pat_head"); overlayView?.updateState(next); overlayView?.showPoseFor("pat_head"); overlayView?.showBubble(line?.text ?: "呼噜……摸摸头的感觉好安心呀")
                 }
             }
-        })
+        }, onSizeChanged = { percent -> scope.launch { prefs.savePetSizePercent(percent) } })
+        scope.launch {
+            val percent = prefs.readPetSizePercent()
+            android.os.Handler(mainLooper).post { overlayView?.setPetSize(percent) }
+        }
         val params = WindowManager.LayoutParams(
             600, minOf(760, resources.displayMetrics.heightPixels - 120), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,

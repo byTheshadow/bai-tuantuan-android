@@ -25,6 +25,7 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
 
     private fun matchesTrigger(item: JSONObject, trigger: String): Boolean {
         val category = item.optString("category")
+        if (trigger.startsWith("user_mood_")) return false
         return when (trigger) {
             "tap" -> category in setOf("tap", "touch", "welcome", "kaomoji")
             "long_press", "pat_head" -> category in setOf("touch", "comfort", "intimacy", "kaomoji")
@@ -82,6 +83,10 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
             "breakfast" -> "到早餐时间啦，给身体一点启动能量吧。"
             "meal" -> "到吃饭时间啦，先照顾好自己。"
             "sleep" -> "团团要休息啦，你也别一直撑着。"
+            "user_mood_good" -> "听起来今天是晴天呢！团团也跟着你开心起来啦。"
+            "user_mood_okay" -> "还好也很好，团团会安静陪着你，不用勉强自己。"
+            "user_mood_tired" -> "有点累的话就慢一点，团团陪你把今天拆成小小的一步。"
+            "user_mood_low" -> "低落的时候不用马上变好，团团先陪你待一会儿。"
             else -> "嗯？团团在这里呢。"
         }
     )

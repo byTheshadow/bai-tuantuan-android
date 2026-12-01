@@ -57,13 +57,15 @@ private class RingStatView(context: Context, private val label: String, private 
     }
 }
 
-class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit, private val onMoodSelected: (UserMood) -> Unit, private val onPatHead: () -> Unit) : FrameLayout(context) {
+class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit, private val onMoodSelected: (UserMood) -> Unit, private val onPatHead: () -> Unit, private val onSizeChanged: (Int) -> Unit) : FrameLayout(context) {
     private var downRawX = 0f
     private var downRawY = 0f
     private var startX = 0
     private var startY = 0
     private var moved = false
     private var longPressed = false
+    private var petSizePercent = 100
+    private var petSizePx = 220
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTask = Runnable { if (!moved) { longPressed = true; onLongPress() } }
     private val petImage = ImageView(context).apply {
@@ -115,9 +117,10 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             addView(intimacyRing, LinearLayout.LayoutParams(0, 88, 1f))
             addView(fullnessRing, LinearLayout.LayoutParams(0, 88, 1f))
         }, LinearLayout.LayoutParams(-1, 94))
-        addView(Button(context).apply {
+        addView(TextView(context).apply {
             text = "🤍  摸摸头"
-            setTextColor(Color.rgb(242, 114, 159)); textSize = 15f
+            setTextColor(Color.rgb(180, 55, 112)); textSize = 15f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+            includeFontPadding = false; minHeight = 52; setPadding(12, 0, 12, 0)
             background = rounded(Color.rgb(255, 217, 231), 22f)
             setOnClickListener { onPatHead() }
         }, LinearLayout.LayoutParams(-1, 52).apply { setMargins(14, 4, 14, 8) })
@@ -125,12 +128,21 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         addView(label, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         val moodRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(10, 0, 10, 0) }
         listOf(UserMood.GOOD to "开心", UserMood.OKAY to "还好", UserMood.TIRED to "有点累", UserMood.LOW to "低落").forEach { (mood, labelText) ->
-            moodRow.addView(Button(context).apply {
-                text = labelText; textSize = 11f; minHeight = 0; minimumHeight = 0; setPadding(2, 0, 2, 0)
+            moodRow.addView(TextView(context).apply {
+                text = labelText; textSize = 12f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+                setTextColor(Color.rgb(62, 76, 112)); minHeight = 40; setPadding(2, 0, 2, 0); background = rounded(Color.rgb(239, 246, 255), 16f)
                 setOnClickListener { onMoodSelected(mood) }
-            }, LinearLayout.LayoutParams(0, 38, 1f).apply { marginStart = 2; marginEnd = 2 })
+            }, LinearLayout.LayoutParams(0, 42, 1f).apply { marginStart = 2; marginEnd = 2 })
         }
         addView(moodRow, LinearLayout.LayoutParams(-1, 48))
+        val sizeLabel = TextView(context).apply { text = "团团大小"; setTextColor(Color.rgb(107, 115, 153)); textSize = 12f; setPadding(16, 8, 16, 2) }
+        addView(sizeLabel, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(14, 2, 14, 8)
+            addView(TextView(context).apply { text = "−"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(62, 76, 112)); isClickable = true; background = rounded(Color.rgb(239, 246, 255), 14f); setOnClickListener { setPetSize(petSizePercent - 10, true) } }, LinearLayout.LayoutParams(48, 42))
+            addView(TextView(context).apply { tag = "size_value"; text = "100%"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.rgb(62, 76, 112)) }, LinearLayout.LayoutParams(0, 42, 1f))
+            addView(TextView(context).apply { text = "+"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(62, 76, 112)); isClickable = true; background = rounded(Color.rgb(239, 246, 255), 14f); setOnClickListener { setPetSize(petSizePercent + 10, true) } }, LinearLayout.LayoutParams(48, 42))
+        }, LinearLayout.LayoutParams(-1, 50))
     }
     private val statusPanel = BoundedScrollView(context).apply {
         setPadding(0, 0, 0, 8)
@@ -142,10 +154,10 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     private var temporaryPoseToken = 0
     init {
         setBackgroundColor(Color.TRANSPARENT)
-        addView(petImage, LayoutParams(220, 220).apply { leftMargin = 0; topMargin = 42 })
+        addView(petImage, LayoutParams(petSizePx, petSizePx).apply { leftMargin = 0; topMargin = 42 })
         addView(speechBubble, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = 10; rightMargin = 10; topMargin = 0 })
         val panelWidth = min(380, max(270, resources.displayMetrics.widthPixels - 250))
-        addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply { leftMargin = 220; topMargin = 135 })
+        addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply { leftMargin = petSizePx; topMargin = 135 })
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
         statusPanel.setOnClickListener { }
@@ -181,6 +193,15 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     fun showMoodSaved(label: String) { speechBubble.text = "收到啦，团团会记得你现在的感觉：$label"; bounce() }
     fun showBubble(text: String) { speechBubble.text = text }
     fun updateState(state: PetState) { currentState = state; if (statusPanel.visibility == VISIBLE) showStatus(state); setPoseForState(state) }
+    fun setPetSize(percent: Int, notify: Boolean = false) {
+        petSizePercent = percent.coerceIn(70, 135)
+        petSizePx = (220 * petSizePercent / 100f).toInt()
+        petImage.layoutParams = (petImage.layoutParams as LayoutParams).apply { width = petSizePx; height = petSizePx }
+        (statusPanel.layoutParams as? LayoutParams)?.let { it.leftMargin = petSizePx; statusPanel.layoutParams = it }
+        statusContent.findViewWithTag<TextView>("size_value")?.text = "$petSizePercent%"
+        if (notify) onSizeChanged(petSizePercent)
+        requestLayout()
+    }
     fun showPoseFor(action: String, durationMs: Long = 4200L) {
         val pose = when (action) {
             "tap", "pat_head", "happy" -> R.drawable.pet_happy
@@ -208,6 +229,9 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             state.mood >= 80 -> R.drawable.pet_happy
             else -> R.drawable.pet_companion
         }
+    }
+    private fun setEdgePose(edge: Int) {
+        petImage.setImageResource(when (edge) { 0 -> R.drawable.pet_side_peek; 1 -> R.drawable.pet_side_peek; else -> R.drawable.pet_bottom })
     }
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
     private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }
@@ -244,12 +268,30 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
                     Toast.makeText(context, "团团收到啦", Toast.LENGTH_SHORT).show()
                     onTap()
                     performClick()
+                } else if (moved) {
+                    snapToNearestEdge(params, event.rawX, event.rawY, manager)
                 }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> return true
         }
         return true
+    }
+
+    private fun snapToNearestEdge(params: WindowManager.LayoutParams, rawX: Float, rawY: Float, manager: WindowManager) {
+        val width = resources.displayMetrics.widthPixels
+        val height = resources.displayMetrics.heightPixels
+        val right = width - rawX
+        val bottom = height - rawY
+        val edge = if (bottom <= min(rawX, right)) 2 else if (rawX <= right) 0 else 1
+        when (edge) {
+            0 -> { params.gravity = Gravity.TOP or Gravity.START; params.x = 0; params.y = (rawY - petSizePx / 2f).toInt().coerceIn(0, height - petSizePx) }
+            1 -> { params.gravity = Gravity.TOP or Gravity.END; params.x = 0; params.y = (rawY - petSizePx / 2f).toInt().coerceIn(0, height - petSizePx) }
+            else -> { params.gravity = Gravity.TOP or Gravity.START; params.x = ((width - params.width) / 2).coerceAtLeast(0); params.y = (height - petSizePx - 58).coerceAtLeast(0) }
+        }
+        runCatching { manager.updateViewLayout(this, params) }
+        setEdgePose(edge)
+        handler.postDelayed({ setPoseForState(currentState) }, 4200L)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = handleTouchEvent(event)
