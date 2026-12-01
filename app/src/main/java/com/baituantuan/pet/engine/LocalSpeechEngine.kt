@@ -27,7 +27,7 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
         val category = item.optString("category")
         return when (trigger) {
             "tap" -> category in setOf("tap", "touch", "welcome", "kaomoji")
-            "long_press" -> category in setOf("touch", "comfort", "intimacy", "kaomoji")
+            "long_press", "pat_head" -> category in setOf("touch", "comfort", "intimacy", "kaomoji")
             "feed" -> category in setOf("food", "meal_care")
             "game" -> category == "game"
             "morning" -> category == "morning"
@@ -75,6 +75,7 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
         "fallback_$trigger",
         when (trigger) {
             "long_press" -> "被你摸到啦，团团会安静陪着你。"
+            "pat_head" -> "呼噜……摸摸头的感觉好安心呀。"
             "feed" -> "谢谢投喂，团团充满力气啦！"
             "game" -> "接住星星，一起玩一小会儿吧。"
             "morning" -> "早安呀，今天也慢慢开始吧。"

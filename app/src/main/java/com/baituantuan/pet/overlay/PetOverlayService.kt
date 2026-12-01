@@ -53,10 +53,12 @@ class PetOverlayService : Service() {
                 val line = speech.choose("tap", state, true)
                 val next = applyChanges(state.copy(mood = (state.mood + 2).coerceAtMost(100), lonely = (state.lonely - 1).coerceAtLeast(0), intimacy = (state.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis()), line?.stateChanges.orEmpty())
                 prefs.savePetState(next)
-                line?.let { android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() } }
+                android.os.Handler(mainLooper).post {
+                    feedback.play("tap"); overlayView?.updateState(next); overlayView?.showPoseFor("tap"); line?.let { overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() }
+                }
             }
         }, onLongPress = {
-            scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showStatus(state) } }
+            scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.updateState(state); overlayView?.showStatus(state) } }
         }, onMoodSelected = { mood ->
             scope.launch {
                 val state = prefs.readPetState().copy(userMood = mood, lastInteractionAt = System.currentTimeMillis())
@@ -64,12 +66,27 @@ class PetOverlayService : Service() {
                 val label = when (mood) { UserMood.GOOD -> "开心"; UserMood.OKAY -> "还好"; UserMood.TIRED -> "有点累"; UserMood.LOW -> "低落"; else -> "现在的感觉" }
                 android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showMoodSaved(label) }
             }
+        }, onPatHead = {
+            scope.launch {
+                val state = prefs.readPetState()
+                val line = LocalSpeechEngine(this@PetOverlayService).choose("pat_head", state, true)
+                val next = state.copy(
+                    mood = (state.mood + 3).coerceAtMost(100),
+                    lonely = (state.lonely - 2).coerceAtLeast(0),
+                    intimacy = (state.intimacy + 2).coerceAtMost(100),
+                    lastInteractionAt = System.currentTimeMillis()
+                )
+                prefs.savePetState(next)
+                android.os.Handler(mainLooper).post {
+                    feedback.play("pat_head"); overlayView?.updateState(next); overlayView?.showPoseFor("pat_head"); overlayView?.showBubble(line?.text ?: "呼噜……摸摸头的感觉好安心呀")
+                }
+            }
         })
         val params = WindowManager.LayoutParams(
-            600, 430, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            600, minOf(760, resources.displayMetrics.heightPixels - 120), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 220 }
+        ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 120 }
         runCatching { windowManager?.addView(overlayView, params) }
     }
 
@@ -96,6 +113,8 @@ class PetOverlayService : Service() {
                 android.os.Handler(mainLooper).post {
                     feedback.play("reminder")
                     overlayView?.bounce()
+                    overlayView?.updateState(state)
+                    overlayView?.showPoseFor(if (trigger == "meal" || trigger == "breakfast") "eating" else if (trigger == "sleep") "sleepy" else "companion")
                     overlayView?.showBubble(line.text)
                 }
             }

@@ -7,6 +7,7 @@ class AndroidFeedbackPlayer : SoundEffectPlayer {
     override fun play(effect: String) {
         val tone = when (effect) {
             "tap" -> ToneGenerator.TONE_PROP_BEEP
+            "pat_head" -> ToneGenerator.TONE_PROP_ACK
             "reminder" -> ToneGenerator.TONE_PROP_ACK
             "success" -> ToneGenerator.TONE_PROP_BEEP2
             else -> ToneGenerator.TONE_PROP_ACK
