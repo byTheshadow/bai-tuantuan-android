@@ -28,15 +28,18 @@ class PetOverlayService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val handler = Handler(Looper.getMainLooper())
     private val feedback = AndroidFeedbackPlayer()
-    private val reminderTick = object : Runnable {
-        override fun run() { checkProactiveReminder(); handler.postDelayed(this, millisUntilNextMinute()) }
-    }
+    private val reminderCheck = Runnable { checkProactiveReminderAndScheduleNext() }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification())
-        if (Settings.canDrawOverlays(this)) { showOverlay(); handler.post(reminderTick) }
+        if (Settings.canDrawOverlays(this)) { showOverlay(); checkProactiveReminder(); scheduleNextReminderCheck() }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_RESCHEDULE_REMINDERS) { checkProactiveReminder(); scheduleNextReminderCheck() }
+        return START_STICKY
     }
 
     private fun showOverlay() {
@@ -68,6 +71,11 @@ class PetOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 220 }
         runCatching { windowManager?.addView(overlayView, params) }
+    }
+
+    private fun checkProactiveReminderAndScheduleNext() {
+        checkProactiveReminder()
+        scheduleNextReminderCheck()
     }
 
     private fun checkProactiveReminder() {
@@ -114,12 +122,36 @@ class PetOverlayService : Service() {
     )
 
     private fun dateKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-    private fun millisUntilNextMinute(): Long {
-        val now = Calendar.getInstance()
-        return ((60 - now.get(Calendar.SECOND)) * 1000L - now.get(Calendar.MILLISECOND)).coerceAtLeast(1_000L)
+    private fun scheduleNextReminderCheck() {
+        handler.removeCallbacks(reminderCheck)
+        scope.launch {
+            val schedule = AppPreferences(this@PetOverlayService).readSchedule()
+            val now = Calendar.getInstance()
+            val candidates = listOfNotNull(
+                nextOccurrence(schedule.wakeUpTime, now),
+                if (schedule.breakfastReminderEnabled) schedule.breakfastReminderTime?.let { nextOccurrence(it, now) } else null,
+                nextOccurrence(schedule.lunchTime, now),
+                nextOccurrence(schedule.dinnerStart, now),
+                nextOccurrence(schedule.expectedSleepTime, now)
+            )
+            val delay = candidates.minOrNull()?.let { (it - System.currentTimeMillis()).coerceAtLeast(1_000L) } ?: 3_600_000L
+            handler.postDelayed(reminderCheck, delay)
+        }
     }
 
-    override fun onDestroy() { handler.removeCallbacks(reminderTick); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
+    private fun nextOccurrence(time: String, now: Calendar): Long? {
+        val parts = time.split(":")
+        if (parts.size != 2) return null
+        val candidate = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, parts[0].toIntOrNull() ?: return null)
+            set(Calendar.MINUTE, parts[1].toIntOrNull() ?: return null)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now.timeInMillis + 500L) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return candidate.timeInMillis
+    }
+
+    override fun onDestroy() { handler.removeCallbacks(reminderCheck); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun notification() = Notification.Builder(this, CHANNEL_ID)
@@ -129,5 +161,5 @@ class PetOverlayService : Service() {
         .setOngoing(true).build()
 
     private fun createChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.overlay_channel_name), NotificationManager.IMPORTANCE_LOW).apply { description = getString(R.string.overlay_channel_description) }) }
-    companion object { private const val CHANNEL_ID = "pet_overlay"; private const val NOTIFICATION_ID = 1001 }
+    companion object { const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"; private const val CHANNEL_ID = "pet_overlay"; private const val NOTIFICATION_ID = 1001 }
 }

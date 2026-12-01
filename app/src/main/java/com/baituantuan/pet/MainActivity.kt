@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     TextButton(onClick = { showSettings = !showSettings }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
-                    if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated) } }
+                    if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated); if (running) startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)) } }
                 }
             }
             if (showPanel) PetStatusPanel(petState, onFeed = {
