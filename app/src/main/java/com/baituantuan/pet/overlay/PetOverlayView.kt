@@ -37,27 +37,78 @@ private class BoundedScrollView(context: Context) : ScrollView(context) {
     }
 }
 
-private class RingStatView(context: Context, private val label: String, private val color: Int) : View(context) {
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 9f; color = Color.argb(50, 90, 166, 242) }
-    private val progress = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 9f; strokeCap = Paint.Cap.ROUND; this.color = color }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD; textSize = 18f; this.color = Color.rgb(62, 76, 112) }
-    private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 12f; this.color = Color.rgb(140, 152, 182) }
+private class CuteRingStatView(
+    context: Context,
+    private val label: String,
+    private val iconText: String,
+    private val accentColor: Int
+) : View(context) {
+    private val density = resources.displayMetrics.density
+    private fun dpF(value: Float) = value * density
+
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dpF(5f)
+        color = Color.WHITE
+    }
+    private val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dpF(5f)
+        strokeCap = Paint.Cap.ROUND
+        color = accentColor
+    }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = dpF(13f)
+        color = accentColor
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = dpF(12.5f)
+        color = Color.rgb(62, 76, 112)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = dpF(10.5f)
+        color = Color.rgb(140, 152, 182)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
     private var value = 0
-    fun setValue(next: Int) { value = next.coerceIn(0, 100); invalidate() }
+
+    fun setValue(next: Int) {
+        value = next.coerceIn(0, 100)
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val centerX = width / 2f
-        val radius = min(width, height - 28) / 2f - 7f
-        val centerY = radius + 7f
+        val ringDiameter = min(width.toFloat() - dpF(8f), dpF(42f))
+        val radius = ringDiameter / 2f
+        val centerY = radius + dpF(4f)
         val bounds = RectF(centerX - radius, centerY - radius, centerX + radius, centerY + radius)
-        canvas.drawArc(bounds, 0f, 360f, false, track)
-        canvas.drawArc(bounds, -90f, 360f * value / 100f, false, progress)
-        canvas.drawText(value.toString(), centerX, centerY + 6f, text)
-        canvas.drawText(label, centerX, height - 4f, caption)
+
+        canvas.drawArc(bounds, 0f, 360f, false, trackPaint)
+        canvas.drawArc(bounds, -90f, 360f * value / 100f, false, progressPaint)
+
+        val iconBaseline = centerY - (iconPaint.descent() + iconPaint.ascent()) / 2f
+        canvas.drawText(iconText, centerX, iconBaseline, iconPaint)
+
+        val valueY = centerY + radius + dpF(14f)
+        canvas.drawText(value.toString(), centerX, valueY, valuePaint)
+
+        val labelY = valueY + dpF(13f)
+        canvas.drawText(label, centerX, labelY, labelPaint)
     }
 }
 
 class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit, private val onMoodSelected: (UserMood) -> Unit, private val onPatHead: () -> Unit, private val onSizeChanged: (Int) -> Unit) : FrameLayout(context) {
+    private val density = resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density).toInt()
+    private fun dpF(value: Float) = value * density
+
     private var downRawX = 0f
     private var downRawY = 0f
     private var startX = 0
@@ -74,80 +125,231 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         contentDescription = "白团团"
     }
     private val speechBubble = TextView(context).apply {
-        text = "团团在这里呢，等你来摸摸。"
-        setTextColor(Color.rgb(46, 58, 107)); textSize = 14f; gravity = Gravity.CENTER
-        includeFontPadding = true; minHeight = 76; maxLines = 4; setPadding(16, 14, 16, 14); background = rounded(Color.argb(242, 255, 255, 255), 20f)
+        text = "团团在这里呢，等你来摸摸～"
+        setTextColor(Color.rgb(62, 76, 112))
+        textSize = 13.5f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        includeFontPadding = true
+        minHeight = dp(38)
+        maxLines = 4
+        setPadding(dp(13), dp(9), dp(13), dp(9))
+        background = bubbleBackground()
+        elevation = dpF(5f)
     }
     private val statusAvatar = ImageView(context).apply {
         adjustViewBounds = true
+        scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = "白团团当前状态"
     }
     private val feelText = TextView(context).apply {
-        setTextColor(Color.rgb(242, 114, 159)); textSize = 13f
+        setTextColor(Color.rgb(242, 114, 159))
+        textSize = 12f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val activityText = TextView(context).apply {
-        setTextColor(Color.rgb(140, 152, 182)); textSize = 12f
+        setTextColor(Color.WHITE)
+        textSize = 10f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setPadding(dp(7), dp(2), dp(7), dp(2))
+        background = rounded(Color.rgb(90, 166, 242), dpF(10f))
     }
-    private val moodRing = RingStatView(context, "心情", Color.rgb(255, 158, 196))
-    private val energyRing = RingStatView(context, "精力", Color.rgb(90, 166, 242))
-    private val lonelyRing = RingStatView(context, "想你", Color.rgb(183, 155, 255))
-    private val intimacyRing = RingStatView(context, "亲密", Color.rgb(242, 114, 159))
-    private val fullnessRing = RingStatView(context, "饱腹", Color.rgb(104, 187, 219))
+    private val moodRing = CuteRingStatView(context, "心情", "♥", Color.rgb(255, 158, 196))
+    private val energyRing = CuteRingStatView(context, "精力", "⚡", Color.rgb(90, 166, 242))
+    private val lonelyRing = CuteRingStatView(context, "想你", "★", Color.rgb(183, 155, 255))
+    private val intimacyRing = CuteRingStatView(context, "亲密", "♡", Color.rgb(242, 114, 159))
+    private val fullnessRing = CuteRingStatView(context, "饱腹", "●", Color.rgb(104, 187, 219))
+    private val moodButtons = linkedMapOf<UserMood, TextView>()
     private val statusContent = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, 12)
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(14, 14, 14, 4)
-            addView(statusAvatar, LinearLayout.LayoutParams(72, 72).apply { marginEnd = 10 })
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+
+        // 1. 顶部角色区（desk-pet-panel 风格）
+        val headerCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(8))
+
+            val avatarFrame = FrameLayout(context).apply {
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = rounded(Color.rgb(232, 243, 255), dpF(24f), Color.rgb(198, 221, 246), dp(1))
+                addView(statusAvatar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            }
+            addView(avatarFrame, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(9) })
+
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(context).apply { text = "白团团"; setTextColor(Color.rgb(62, 76, 112)); textSize = 19f; typeface = android.graphics.Typeface.DEFAULT_BOLD })
-                addView(feelText, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = 3 })
-                addView(activityText, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = 4 })
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(TextView(context).apply {
+                        text = "白团团"
+                        setTextColor(Color.rgb(62, 76, 112))
+                        textSize = 17f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    })
+                    addView(activityText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = dp(6)
+                    })
+                }, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+                addView(feelText, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+            }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+            addView(TextView(context).apply {
+                text = "×"
+                textSize = 15f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(242, 114, 159))
+                isClickable = true
+                isFocusable = true
+                background = rounded(Color.rgb(255, 217, 231), dpF(14f))
+                contentDescription = "收起状态面板"
+                setOnClickListener { hideStatus() }
+            }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { gravity = Gravity.TOP })
         }
-        addView(header, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(8, 6, 8, 2)
-            addView(moodRing, LinearLayout.LayoutParams(0, 88, 1f))
-            addView(energyRing, LinearLayout.LayoutParams(0, 88, 1f))
-            addView(lonelyRing, LinearLayout.LayoutParams(0, 88, 1f))
-        }, LinearLayout.LayoutParams(-1, 94))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(56, 0, 56, 2)
-            addView(intimacyRing, LinearLayout.LayoutParams(0, 88, 1f))
-            addView(fullnessRing, LinearLayout.LayoutParams(0, 88, 1f))
-        }, LinearLayout.LayoutParams(-1, 94))
+        addView(headerCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+
+        // 2. 可爱圆环状态区（浅蓝云朵底 + 白轨彩色圆环）
+        val statsCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(8), dp(6), dp(6))
+            background = rounded(Color.rgb(232, 243, 255), dpF(20f))
+
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(moodRing, LinearLayout.LayoutParams(0, dp(76), 1f))
+                addView(energyRing, LinearLayout.LayoutParams(0, dp(76), 1f))
+                addView(lonelyRing, LinearLayout.LayoutParams(0, dp(76), 1f))
+            }, LinearLayout.LayoutParams(-1, dp(76)))
+
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(26), dp(2), dp(26), 0)
+                addView(intimacyRing, LinearLayout.LayoutParams(0, dp(76), 1f))
+                addView(fullnessRing, LinearLayout.LayoutParams(0, dp(76), 1f))
+            }, LinearLayout.LayoutParams(-1, dp(78)))
+        }
+        addView(statsCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+
+        // 3. 摸摸头糖果主按钮（点击触发 Q 弹 + 飘爱心动画）
         addView(TextView(context).apply {
-            text = "🤍  摸摸头"
-            setTextColor(Color.rgb(180, 55, 112)); textSize = 15f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-            includeFontPadding = false; minHeight = 52; setPadding(12, 0, 12, 0)
-            background = rounded(Color.rgb(255, 217, 231), 22f)
-            setOnClickListener { onPatHead() }
-        }, LinearLayout.LayoutParams(-1, 52).apply { setMargins(14, 4, 14, 8) })
-        val label = TextView(context).apply { text = "现在的你感觉怎么样？"; setTextColor(Color.rgb(107, 115, 153)); textSize = 12f; setPadding(16, 0, 16, 4) }
-        addView(label, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        val moodRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(10, 0, 10, 0) }
-        listOf(UserMood.GOOD to "开心", UserMood.OKAY to "还好", UserMood.TIRED to "有点累", UserMood.LOW to "低落").forEach { (mood, labelText) ->
-            moodRow.addView(TextView(context).apply {
-                text = labelText; textSize = 12f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-                setTextColor(Color.rgb(62, 76, 112)); minHeight = 40; setPadding(2, 0, 2, 0); background = rounded(Color.rgb(239, 246, 255), 16f)
-                setOnClickListener { onMoodSelected(mood) }
-            }, LinearLayout.LayoutParams(0, 42, 1f).apply { marginStart = 2; marginEnd = 2 })
+            text = "♥  摸摸头"
+            setTextColor(Color.rgb(242, 114, 159))
+            textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            includeFontPadding = false
+            minHeight = dp(42)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(Color.rgb(255, 217, 231), dpF(18f), Color.rgb(255, 194, 216), dp(1))
+            setOnClickListener {
+                squish()
+                spawnFloatingHearts("♥")
+                onPatHead()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+
+        // 4. 用户心情 2x2 糖果按钮
+        addView(TextView(context).apply {
+            text = "现在的你感觉怎么样？"
+            setTextColor(Color.rgb(140, 152, 182))
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(2), dp(9), dp(2), dp(4))
+        }, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+
+        val moodPairs = listOf(
+            listOf(UserMood.GOOD to "开心", UserMood.OKAY to "还好"),
+            listOf(UserMood.TIRED to "有点累", UserMood.LOW to "低落")
+        )
+        moodPairs.forEachIndexed { rowIndex, rowItems ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            rowItems.forEachIndexed { colIndex, (mood, labelText) ->
+                val btn = TextView(context).apply {
+                    text = labelText
+                    textSize = 12f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    isClickable = true
+                    isFocusable = true
+                    setTextColor(Color.rgb(62, 76, 112))
+                    minHeight = dp(34)
+                    background = rounded(Color.rgb(232, 243, 255), dpF(14f), Color.rgb(198, 221, 246), dp(1))
+                    setOnClickListener {
+                        squish()
+                        spawnFloatingHearts("✦")
+                        onMoodSelected(mood)
+                    }
+                }
+                moodButtons[mood] = btn
+                row.addView(btn, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                    if (colIndex > 0) marginStart = dp(6)
+                })
+            }
+            addView(row, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                if (rowIndex > 0) topMargin = dp(6)
+            })
         }
-        addView(moodRow, LinearLayout.LayoutParams(-1, 48))
-        val sizeLabel = TextView(context).apply { text = "团团大小"; setTextColor(Color.rgb(107, 115, 153)); textSize = 12f; setPadding(16, 8, 16, 2) }
-        addView(sizeLabel, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(14, 2, 14, 8)
-            addView(TextView(context).apply { text = "−"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(62, 76, 112)); isClickable = true; background = rounded(Color.rgb(239, 246, 255), 14f); setOnClickListener { setPetSize(petSizePercent - 10, true) } }, LinearLayout.LayoutParams(48, 42))
-            addView(TextView(context).apply { tag = "size_value"; text = "100%"; gravity = Gravity.CENTER; textSize = 13f; setTextColor(Color.rgb(62, 76, 112)) }, LinearLayout.LayoutParams(0, 42, 1f))
-            addView(TextView(context).apply { text = "+"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(62, 76, 112)); isClickable = true; background = rounded(Color.rgb(239, 246, 255), 14f); setOnClickListener { setPetSize(petSizePercent + 10, true) } }, LinearLayout.LayoutParams(48, 42))
-        }, LinearLayout.LayoutParams(-1, 50))
+
+        // 5. 团团大小调节条（仅在长按展开面板时可见）
+        val sizeCard = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(8), dp(6))
+            background = rounded(Color.rgb(245, 250, 255), dpF(16f), Color.rgb(198, 221, 246), dp(1))
+
+            addView(TextView(context).apply {
+                text = "团团大小"
+                setTextColor(Color.rgb(140, 152, 182))
+                textSize = 11.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+            addView(TextView(context).apply {
+                text = "−"
+                textSize = 17f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(62, 76, 112))
+                isClickable = true
+                isFocusable = true
+                background = rounded(Color.WHITE, dpF(10f), Color.rgb(198, 221, 246), dp(1))
+                setOnClickListener { setPetSize(petSizePercent - 10, true) }
+            }, LinearLayout.LayoutParams(dp(30), dp(28)))
+
+            addView(TextView(context).apply {
+                tag = "size_value"
+                text = "100%"
+                gravity = Gravity.CENTER
+                textSize = 12.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(62, 76, 112))
+            }, LinearLayout.LayoutParams(dp(44), dp(28)))
+
+            addView(TextView(context).apply {
+                text = "+"
+                textSize = 17f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(62, 76, 112))
+                isClickable = true
+                isFocusable = true
+                background = rounded(Color.WHITE, dpF(10f), Color.rgb(198, 221, 246), dp(1))
+                setOnClickListener { setPetSize(petSizePercent + 10, true) }
+            }, LinearLayout.LayoutParams(dp(30), dp(28)))
+        }
+        addView(sizeCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
     }
     private val statusPanel = BoundedScrollView(context).apply {
-        setPadding(0, 0, 0, 8)
-        background = rounded(Color.argb(248, 255, 255, 255), 28f).apply { setStroke(3, Color.rgb(198, 221, 246)) }
-        elevation = 16f; visibility = GONE
+        isVerticalScrollBarEnabled = false
+        background = rounded(Color.WHITE, dpF(26f), Color.rgb(198, 221, 246), dp(2))
+        elevation = dpF(12f)
+        visibility = GONE
         addView(statusContent, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
     }
     private var currentState = PetState()
@@ -175,19 +377,80 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     }
 
     fun bounce() {
-        petImage.animate().translationY(-12f).scaleX(1.08f).scaleY(1.08f).setDuration(130)
-            .withEndAction { petImage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(180).start() }.start()
+        squish()
+    }
+
+    fun squish() {
+        petImage.animate().cancel()
+        petImage.animate().translationY(-dpF(8f)).scaleX(1.13f).scaleY(0.86f).setDuration(120)
+            .withEndAction {
+                petImage.animate().translationY(-dpF(4f)).scaleX(0.94f).scaleY(1.08f).setDuration(120)
+                    .withEndAction {
+                        petImage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).start()
+                    }.start()
+            }.start()
+    }
+
+    private fun spawnFloatingHearts(symbol: String) {
+        val offsets = listOf(-24f, -6f, 12f, 26f)
+        offsets.forEachIndexed { idx, dxDp ->
+            val heart = TextView(context).apply {
+                text = symbol
+                textSize = 15f
+                setTextColor(if (idx % 2 == 0) Color.rgb(242, 114, 159) else Color.rgb(255, 158, 196))
+                alpha = 0f
+                scaleX = 0.6f
+                scaleY = 0.6f
+            }
+            val startLeft = (petSizePx * 0.42f + dpF(dxDp * 0.6f)).toInt().coerceAtLeast(0)
+            val startTop = dp(28)
+            addView(heart, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = startLeft
+                topMargin = startTop
+            })
+            heart.animate()
+                .alpha(1f)
+                .scaleX(1.15f)
+                .scaleY(1.15f)
+                .translationX(dpF(dxDp))
+                .translationY(-dpF(48f + idx * 6f))
+                .setStartDelay(idx * 75L)
+                .setDuration(420L)
+                .withEndAction {
+                    heart.animate()
+                        .alpha(0f)
+                        .translationY(-dpF(70f + idx * 6f))
+                        .setDuration(360L)
+                        .withEndAction { removeView(heart) }
+                        .start()
+                }.start()
+        }
     }
 
     fun showStatus(state: PetState) {
         currentState = state
         feelText.text = "现在 ${moodText(state)}"
-        activityText.text = "正在${activityFor(state)}"
+        activityText.text = activityFor(state)
         statusAvatar.setImageResource(poseForState(state))
-        moodRing.setValue(state.mood); energyRing.setValue(state.energy); lonelyRing.setValue(state.lonely)
-        intimacyRing.setValue(state.intimacy); fullnessRing.setValue(state.fullness)
+        moodRing.setValue(state.mood)
+        energyRing.setValue(state.energy)
+        lonelyRing.setValue(state.lonely)
+        intimacyRing.setValue(state.intimacy)
+        fullnessRing.setValue(state.fullness)
+        updateMoodSelection(state.userMood)
         statusPanel.visibility = VISIBLE
-        speechBubble.text = "被你摸到啦，团团会安静陪着你。"
+        speechBubble.text = "被你摸到啦，团团会安静陪着你～"
+    }
+    private fun updateMoodSelection(selected: UserMood) {
+        moodButtons.forEach { (mood, btn) ->
+            if (mood == selected) {
+                btn.background = rounded(Color.rgb(255, 217, 231), dpF(14f), Color.rgb(255, 194, 216), dp(1))
+                btn.setTextColor(Color.rgb(242, 114, 159))
+            } else {
+                btn.background = rounded(Color.rgb(232, 243, 255), dpF(14f), Color.rgb(198, 221, 246), dp(1))
+                btn.setTextColor(Color.rgb(62, 76, 112))
+            }
+        }
     }
     fun hideStatus() { statusPanel.visibility = GONE }
     fun showMoodSaved(label: String) { speechBubble.text = "收到啦，团团会记得你现在的感觉：$label"; bounce() }
@@ -233,7 +496,19 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     private fun setEdgePose(edge: Int) {
         petImage.setImageResource(when (edge) { 0 -> R.drawable.pet_side_peek; 1 -> R.drawable.pet_side_peek; else -> R.drawable.pet_bottom })
     }
-    private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
+    private fun bubbleBackground() = GradientDrawable().apply {
+        setColor(Color.WHITE)
+        val r = dpF(18f)
+        val tail = dpF(4f)
+        cornerRadii = floatArrayOf(r, r, r, r, r, r, tail, tail)
+        setStroke(dp(1), Color.rgb(198, 221, 246))
+    }
+    private fun rounded(color: Int, radius: Float, strokeColor: Int? = null, strokeWidth: Int = 0) =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius
+            if (strokeColor != null && strokeWidth > 0) setStroke(strokeWidth, strokeColor)
+        }
     private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }
     private fun activityFor(state: PetState) = when { state.energy < 30 -> "准备睡觉"; state.fullness < 30 -> "肚肚空空"; state.mood > 80 -> "轻松画画"; else -> "上学 / 写代码" }
 
