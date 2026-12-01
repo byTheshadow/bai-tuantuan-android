@@ -8,6 +8,8 @@ import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.Toast
 import android.widget.TextView
+import android.widget.Button
+import android.widget.LinearLayout
 import android.graphics.drawable.GradientDrawable
 import android.view.WindowManager
 import android.view.View
@@ -18,9 +20,10 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import com.baituantuan.pet.R
 import com.baituantuan.pet.data.PetState
+import com.baituantuan.pet.data.UserMood
 import kotlin.math.abs
 
-class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit) : FrameLayout(context) {
+class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit, private val onMoodSelected: (UserMood) -> Unit) : FrameLayout(context) {
     private var downRawX = 0f
     private var downRawY = 0f
     private var startX = 0
@@ -39,15 +42,30 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         setTextColor(Color.rgb(46, 58, 107)); textSize = 14f; gravity = Gravity.CENTER
         setPadding(14, 8, 14, 8); background = rounded(Color.argb(242, 255, 255, 255), 20f)
     }
-    private val statusPanel = TextView(context).apply {
+    private val statusText = TextView(context).apply {
         setTextColor(Color.rgb(46, 58, 107)); textSize = 13f; gravity = Gravity.CENTER_VERTICAL
-        setPadding(16, 12, 16, 12); background = rounded(Color.argb(244, 246, 242, 255), 24f); visibility = GONE
+        setPadding(16, 12, 16, 4)
+    }
+    private val statusPanel = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, 8)
+        background = rounded(Color.argb(244, 246, 242, 255), 24f); visibility = GONE
+        addView(statusText, LinearLayout.LayoutParams(-1, 190))
+        val label = TextView(context).apply { text = "现在的你感觉怎么样？"; setTextColor(Color.rgb(107, 115, 153)); textSize = 12f; setPadding(16, 0, 16, 4) }
+        addView(label, LinearLayout.LayoutParams(-1, 28))
+        val moodRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(10, 0, 10, 0) }
+        listOf(UserMood.GOOD to "开心", UserMood.OKAY to "还好", UserMood.TIRED to "有点累", UserMood.LOW to "低落").forEach { (mood, labelText) ->
+            moodRow.addView(Button(context).apply {
+                text = labelText; textSize = 11f; minHeight = 0; minimumHeight = 0; setPadding(2, 0, 2, 0)
+                setOnClickListener { onMoodSelected(mood) }
+            }, LinearLayout.LayoutParams(0, 38, 1f).apply { marginStart = 2; marginEnd = 2 })
+        }
+        addView(moodRow, LinearLayout.LayoutParams(-1, 42))
     }
     init {
         setBackgroundColor(Color.TRANSPARENT)
         addView(petImage, LayoutParams(220, 220).apply { leftMargin = 0; topMargin = 42 })
         addView(speechBubble, LayoutParams(275, 72).apply { leftMargin = 225; topMargin = 20 })
-        addView(statusPanel, LayoutParams(275, 190).apply { leftMargin = 225; topMargin = 105 })
+        addView(statusPanel, LayoutParams(275, 275).apply { leftMargin = 225; topMargin = 105 })
         startBreathing()
     }
 
@@ -66,10 +84,11 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     }
 
     fun showStatus(state: PetState) {
-        statusPanel.text = "白团团的状态\n${moodText(state)} · ${activityFor(state)}\n\n心情 ${state.mood}　精力 ${state.energy}\n想你 ${state.lonely}　亲密 ${state.intimacy}\n饱腹 ${state.fullness}"
+        statusText.text = "白团团的状态\n${moodText(state)} · ${activityFor(state)}\n\n心情 ${state.mood}　精力 ${state.energy}\n想你 ${state.lonely}　亲密 ${state.intimacy}\n饱腹 ${state.fullness}"
         statusPanel.visibility = VISIBLE
         speechBubble.text = "被你摸到啦，团团会安静陪着你。"
     }
+    fun showMoodSaved(label: String) { speechBubble.text = "收到啦，团团会记得你现在的感觉：$label"; bounce() }
     fun showBubble(text: String) { speechBubble.text = text }
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }
     private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }

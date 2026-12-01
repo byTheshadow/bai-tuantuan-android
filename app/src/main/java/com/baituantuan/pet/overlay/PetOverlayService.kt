@@ -17,6 +17,7 @@ import com.baituantuan.pet.R
 import com.baituantuan.pet.engine.LocalSpeechEngine
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.UserMood
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,7 +29,7 @@ class PetOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val feedback = AndroidFeedbackPlayer()
     private val reminderTick = object : Runnable {
-        override fun run() { checkProactiveReminder(); handler.postDelayed(this, 30_000L) }
+        override fun run() { checkProactiveReminder(); handler.postDelayed(this, millisUntilNextMinute()) }
     }
 
     override fun onCreate() {
@@ -53,6 +54,13 @@ class PetOverlayService : Service() {
             }
         }, onLongPress = {
             scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showStatus(state) } }
+        }, onMoodSelected = { mood ->
+            scope.launch {
+                val state = prefs.readPetState().copy(userMood = mood, lastInteractionAt = System.currentTimeMillis())
+                prefs.savePetState(state)
+                val label = when (mood) { UserMood.GOOD -> "开心"; UserMood.OKAY -> "还好"; UserMood.TIRED -> "有点累"; UserMood.LOW -> "低落"; else -> "现在的感觉" }
+                android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.showMoodSaved(label) }
+            }
         })
         val params = WindowManager.LayoutParams(
             520, 330, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -106,6 +114,10 @@ class PetOverlayService : Service() {
     )
 
     private fun dateKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    private fun millisUntilNextMinute(): Long {
+        val now = Calendar.getInstance()
+        return ((60 - now.get(Calendar.SECOND)) * 1000L - now.get(Calendar.MILLISECOND)).coerceAtLeast(1_000L)
+    }
 
     override fun onDestroy() { handler.removeCallbacks(reminderTick); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null

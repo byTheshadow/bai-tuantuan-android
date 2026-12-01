@@ -30,7 +30,6 @@ import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.UserSchedule
-import com.baituantuan.pet.data.UserMood
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.SettingsScreen
 import com.baituantuan.pet.ui.PetStatusPanel
@@ -114,10 +113,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     TextButton(onClick = { showSettings = !showSettings }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
-                    if (showSettings) SettingsScreen(schedule, petState.userMood, onSave = { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated) } }, onMoodSave = { mood ->
-                        petState = petState.copy(userMood = mood, lastInteractionAt = System.currentTimeMillis())
-                        lifecycleScope.launch { prefs.savePetState(petState) }
-                    })
+                    if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated) } }
                 }
             }
             if (showPanel) PetStatusPanel(petState, onFeed = {
