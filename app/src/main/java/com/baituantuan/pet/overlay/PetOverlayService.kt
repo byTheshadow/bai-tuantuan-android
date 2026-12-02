@@ -90,7 +90,7 @@ class PetOverlayService : Service() {
             android.os.Handler(mainLooper).post { overlayView?.setPetSize(percent) }
         }
         val params = WindowManager.LayoutParams(
-            600, minOf(760, resources.displayMetrics.heightPixels - 120), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 120 }

@@ -354,12 +354,12 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     }
     private var currentState = PetState()
     private var temporaryPoseToken = 0
+    private val panelWidth = min(dp(304), (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtLeast(dp(260)))
     init {
         setBackgroundColor(Color.TRANSPARENT)
-        addView(petImage, LayoutParams(petSizePx, petSizePx).apply { leftMargin = 0; topMargin = 42 })
-        addView(speechBubble, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = 10; rightMargin = 10; topMargin = 0 })
-        val panelWidth = min(380, max(270, resources.displayMetrics.widthPixels - 250))
-        addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply { leftMargin = petSizePx; topMargin = 135 })
+        addView(petImage, LayoutParams(petSizePx, petSizePx).apply { leftMargin = dp(6); topMargin = dp(42) })
+        addView(speechBubble, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6); rightMargin = dp(6); topMargin = 0 })
+        addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4); topMargin = petSizePx + dp(46) })
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
         statusPanel.setOnClickListener { }
@@ -439,6 +439,7 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         fullnessRing.setValue(state.fullness)
         updateMoodSelection(state.userMood)
         statusPanel.visibility = VISIBLE
+        syncWindowBounds(expanded = true)
         speechBubble.text = "被你摸到啦，团团会安静陪着你～"
     }
     private fun updateMoodSelection(selected: UserMood) {
@@ -452,7 +453,21 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             }
         }
     }
-    fun hideStatus() { statusPanel.visibility = GONE }
+    fun hideStatus() {
+        statusPanel.visibility = GONE
+        syncWindowBounds(expanded = false)
+    }
+    private fun syncWindowBounds(expanded: Boolean) {
+        val params = layoutParams as? WindowManager.LayoutParams ?: return
+        val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        params.width = if (expanded) panelWidth + dp(12) else max(petSizePx + dp(20), dp(180))
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        if (expanded) {
+            val maxY = (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(dp(24))
+            if (params.y > maxY) params.y = maxY
+        }
+        runCatching { manager.updateViewLayout(this, params) }
+    }
     fun showMoodSaved(label: String) { speechBubble.text = "收到啦，团团会记得你现在的感觉：$label"; bounce() }
     fun showBubble(text: String) { speechBubble.text = text }
     fun updateState(state: PetState) { currentState = state; if (statusPanel.visibility == VISIBLE) showStatus(state); setPoseForState(state) }
@@ -460,9 +475,10 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         petSizePercent = percent.coerceIn(70, 135)
         petSizePx = (220 * petSizePercent / 100f).toInt()
         petImage.layoutParams = (petImage.layoutParams as LayoutParams).apply { width = petSizePx; height = petSizePx }
-        (statusPanel.layoutParams as? LayoutParams)?.let { it.leftMargin = petSizePx; statusPanel.layoutParams = it }
+        (statusPanel.layoutParams as? LayoutParams)?.let { it.topMargin = petSizePx + dp(46); statusPanel.layoutParams = it }
         statusContent.findViewWithTag<TextView>("size_value")?.text = "$petSizePercent%"
         if (notify) onSizeChanged(petSizePercent)
+        syncWindowBounds(statusPanel.visibility == VISIBLE)
         requestLayout()
     }
     fun showPoseFor(action: String, durationMs: Long = 4200L) {
