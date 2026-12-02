@@ -1,94 +1,248 @@
 package com.baituantuan.pet.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.UserSchedule
 
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
-    var current by remember(schedule) { mutableStateOf(schedule) }
-    var sheet by remember { mutableStateOf<String?>(null) }
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCFFFFFFF))) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("团团的陪伴计划", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2E3A6B))
-            Text("点开一项，团团会把细节收进小抽屉里。", color = Color(0xFF6B7399))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                PlanTile(Modifier.weight(1f), "🌤", "作息", "${current.wakeUpTime} 起 · ${current.expectedSleepTime} 睡") { sheet = "sleep" }
-                PlanTile(Modifier.weight(1f), "🍚", "吃饭", "${current.lunchTime} · ${current.dinnerStart}") { sheet = "meals" }
-                PlanTile(Modifier.weight(1f), "🤫", "安静", "02:00–07:00") { sheet = "quiet" }
-            }
-            Text(if (current.breakfastReminderEnabled) "🥐 早餐提醒：${current.breakfastReminderTime ?: "08:00"}" else "🥐 早餐：团团自己吃，不打扰你", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399))
-        }
-    }
-    if (sheet != null) {
-        ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Color(0xFFF8F5FF), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (sheet == "sleep") "🌤 作息时间" else if (sheet == "meals") "🍚 吃饭时间" else "🤫 安静时间", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2E3A6B))
-                Text(if (sheet == "sleep") "团团跟着你一起起床、睡觉。" else if (sheet == "meals") "团团会按这个时间陪你吃饭。" else "团团会安静守着你，但仍回应主动操作。", color = Color(0xFF6B7399))
-                when (sheet) {
-                    "sleep" -> { ScheduleEditor("🌤 起床", current.wakeUpTime) { current = current.copy(wakeUpTime = it) }; ScheduleEditor("🌙 睡觉", current.expectedSleepTime) { current = current.copy(expectedSleepTime = it) } }
-                    "meals" -> { ScheduleEditor("🍚 午饭", current.lunchTime) { current = current.copy(lunchTime = it) }; ScheduleEditor("🍱 晚饭开始", current.dinnerStart) { current = current.copy(dinnerStart = it) }; ScheduleEditor("🍱 晚饭结束", current.dinnerEnd) { current = current.copy(dinnerEnd = it) }; Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) { Text("🥐 早餐提醒\n团团自己吃，不打扰你"); Switch(checked = current.breakfastReminderEnabled, onCheckedChange = { current = current.copy(breakfastReminderEnabled = it, breakfastReminderTime = if (it) (current.breakfastReminderTime ?: "08:00") else null) }) }; if (current.breakfastReminderEnabled) ScheduleEditor("🥐 早餐时间", current.breakfastReminderTime ?: "08:00") { current = current.copy(breakfastReminderTime = it) } }
-                    "quiet" -> Text("02:00–07:00", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF9F8BE8))
-                }
-                Button(onClick = { onSave(current); sheet = null }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) { Text("保存") }
-            }
-        }
-    }
-}
+private val SettingsInk = Color(0xFF2E3A6B)
+private val SettingsSub = Color(0xFF6E7B9F)
+private val SettingsSky = Color(0xFF5AA6F2)
+private val SettingsPink = Color(0xFFF2729F)
+private val SettingsViolet = Color(0xFF7C73D6)
 
 @Composable
-private fun PlanTile(modifier: Modifier, icon: String, title: String, detail: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xCCFFFFFF))) {
-        Column(Modifier.padding(12.dp)) { Text(icon, style = MaterialTheme.typography.titleLarge); Text(title, color = Color(0xFF2E3A6B)); Text(detail, style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399), maxLines = 1) }
+fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
+    var current by remember(schedule) { mutableStateOf(schedule) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ScheduleEditor("🌤  起床时间", current.wakeUpTime) { current = current.copy(wakeUpTime = it) }
+        ScheduleEditor("🍚  午饭时间", current.lunchTime) { current = current.copy(lunchTime = it) }
+        ScheduleEditor("🍱  晚饭开始", current.dinnerStart) { current = current.copy(dinnerStart = it) }
+        ScheduleEditor("🍱  晚饭结束", current.dinnerEnd) { current = current.copy(dinnerEnd = it) }
+        ScheduleEditor("🌙  睡觉时间", current.expectedSleepTime) { current = current.copy(expectedSleepTime = it) }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFFFF7FA),
+            border = BorderStroke(1.dp, Color(0x40F2729F))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "🥐  早餐提醒",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = SettingsInk
+                    )
+                    Text(
+                        text = if (current.breakfastReminderEnabled) {
+                            "到点轻轻提醒你吃早餐"
+                        } else {
+                            "团团自己吃，不打扰你"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SettingsSub
+                    )
+                }
+                Switch(
+                    checked = current.breakfastReminderEnabled,
+                    onCheckedChange = {
+                        current = current.copy(
+                            breakfastReminderEnabled = it,
+                            breakfastReminderTime = if (it) (current.breakfastReminderTime ?: "08:00") else null
+                        )
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = SettingsPink,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = Color(0xFFD5DCEE),
+                        uncheckedBorderColor = Color.Transparent
+                    )
+                )
+            }
+        }
+
+        if (current.breakfastReminderEnabled) {
+            ScheduleEditor("🥐  早餐时间", current.breakfastReminderTime ?: "08:00") {
+                current = current.copy(breakfastReminderTime = it)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(listOf(SettingsViolet, SettingsSky)))
+                .clickable { onSave(current) }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "保存小设置",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
     }
 }
 
 @Composable
 private fun ScheduleEditor(label: String, value: String, onValueChange: (String) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().background(Color(0xFFEDE4FF), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
-        Text(label, modifier = Modifier.weight(1f))
-        OutlinedTextField(value, onValueChange, modifier = Modifier.width(92.dp), singleLine = true, shape = RoundedCornerShape(14.dp), textStyle = MaterialTheme.typography.bodyMedium)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
+        color = Color(0xFFF6F8FF),
+        border = BorderStroke(1.dp, Color(0x267C73D6))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = SettingsInk
+            )
+            OutlinedTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.widthIn(min = 104.dp, max = 116.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = SettingsInk,
+                    fontWeight = FontWeight.Bold
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SettingsSky,
+                    unfocusedBorderColor = Color(0x3D7C73D6),
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White
+                )
+            )
+        }
     }
 }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun PetStatusPanel(state: PetState, onFeed: () -> Unit, onGame: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color(0xFFF8F5FF), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(58.dp).background(Color(0xFFE3F3FF), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Text("🤍", style = MaterialTheme.typography.headlineSmall) }
-                Column(Modifier.weight(1f)) { Text("白团团的状态", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2E3A6B)); Text("长按的时候，团团会安静靠过来", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399)) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFFFBF9FF),
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .background(Color(0xFFE7F4FF), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("🤍", style = MaterialTheme.typography.headlineSmall)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("白团团的状态", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = SettingsInk)
+                    Text("长按悬浮团团时，它会安静靠过来", style = MaterialTheme.typography.bodySmall, color = SettingsSub)
+                }
             }
-            Text(when { state.mood >= 80 -> "今天感觉软乎乎的 (｡･ω･｡)"; state.mood < 40 -> "团团有一点安静，想靠近你"; else -> "团团正在舒服地陪着你" }, color = Color(0xFF2E3A6B))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { MiniRing("😊", "心情", state.mood); MiniRing("⚡", "精力", state.energy); MiniRing("🤍", "想你", state.lonely); MiniRing("💗", "亲密", state.intimacy); MiniRing("🍙", "饱腹", state.fullness) }
-            Text("当前状态：${activityFor(state)}", color = Color(0xFF6B7399))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) { Button(onClick = onFeed, modifier = Modifier.weight(1f), shape = RoundedCornerShape(20.dp)) { Text("🍙  喂团团") }; OutlinedButton(onClick = onGame, modifier = Modifier.weight(1f), shape = RoundedCornerShape(20.dp)) { Text("⭐  接住星星") } }
+            Text(
+                when {
+                    state.mood >= 80 -> "今天感觉软乎乎的 (｡･ω･｡)"
+                    state.mood < 40 -> "团团有一点安静，想靠近你"
+                    else -> "团团正在舒服地陪着你"
+                },
+                color = SettingsInk,
+                fontWeight = FontWeight.Medium
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                MiniRing("♥", "心情", state.mood, SettingsPink)
+                MiniRing("⚡", "精力", state.energy, SettingsSky)
+                MiniRing("★", "想你", state.lonely, SettingsViolet)
+                MiniRing("♡", "亲密", state.intimacy, Color(0xFFE86692))
+                MiniRing("🍙", "饱腹", state.fullness, Color(0xFF46B89A))
+            }
+            Text("当前状态：${activityFor(state)}", color = SettingsSub, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onFeed,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SettingsSky)
+                ) {
+                    Text("🍙  喂团团", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onGame,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Text("★  接住星星", color = SettingsViolet, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MiniRing(emoji: String, label: String, value: Int) {
+private fun MiniRing(emoji: String, label: String, value: Int, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(progress = value.coerceIn(0, 100) / 100f, modifier = Modifier.size(50.dp), strokeWidth = 5.dp, color = Color(0xFF9F8BE8), trackColor = Color(0xFFE5E2F4)); Text(emoji) }
-        Text("$value", style = MaterialTheme.typography.labelMedium, color = Color(0xFF2E3A6B)); Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF6B7399))
+        Box(contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                progress = { value.coerceIn(0, 100) / 100f },
+                modifier = Modifier.size(50.dp),
+                strokeWidth = 5.dp,
+                color = color,
+                trackColor = Color(0xFFE9EEFA)
+            )
+            Text(emoji)
+        }
+        Text("$value", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SettingsInk)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = SettingsSub)
     }
 }
 
-@Composable private fun StatBar(label: String, value: Int, note: String) {
-    Column { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(label); Text("$value / 100", color = Color(0xFF6B7399)) }; LinearProgressIndicator(progress = value.coerceIn(0, 100) / 100f, modifier = Modifier.fillMaxWidth().height(8.dp), color = Color(0xFF9F8BE8), trackColor = Color(0xFFE3E8F7)); Text(note, style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399)) }
+private fun activityFor(state: PetState) = when {
+    state.energy < 30 -> "睡觉前的小困倦"
+    state.fullness < 30 -> "肚肚空空"
+    state.mood > 80 -> "轻松地画画"
+    else -> "上学 / 写代码"
 }
-
-private fun activityFor(state: PetState) = when { state.energy < 30 -> "睡觉前的小困倦"; state.fullness < 30 -> "肚肚空空"; state.mood > 80 -> "轻松地画画"; else -> "上学 / 写代码" }

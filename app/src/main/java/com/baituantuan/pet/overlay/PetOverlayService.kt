@@ -51,7 +51,7 @@ class PetOverlayService : Service() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification())
-        if (Settings.canDrawOverlays(this)) { showOverlay(); checkProactiveReminder(); scheduleNextReminderCheck() }
+        if (Settings.canDrawOverlays(this)) { isRunning = true; showOverlay(); checkProactiveReminder(); scheduleNextReminderCheck() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -313,7 +313,7 @@ class PetOverlayService : Service() {
         return candidate.timeInMillis
     }
 
-    override fun onDestroy() { handler.removeCallbacks(reminderCheck); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
+    override fun onDestroy() { isRunning = false; handler.removeCallbacks(reminderCheck); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun notification() = Notification.Builder(this, CHANNEL_ID)
@@ -324,6 +324,7 @@ class PetOverlayService : Service() {
 
     private fun createChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.overlay_channel_name), NotificationManager.IMPORTANCE_LOW).apply { description = getString(R.string.overlay_channel_description) }) }
     companion object {
+        @Volatile var isRunning: Boolean = false
         const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"
         private const val CHANNEL_ID = "pet_overlay"
         private const val NOTIFICATION_ID = 1001

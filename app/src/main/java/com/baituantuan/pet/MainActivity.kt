@@ -4,29 +4,41 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
 import com.baituantuan.pet.data.LightDayStore
@@ -35,12 +47,23 @@ import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserSchedule
+import com.baituantuan.pet.engine.AndroidFeedbackPlayer
+import com.baituantuan.pet.game.CatchStarsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.LightDayDialog
-import com.baituantuan.pet.ui.SettingsScreen
 import com.baituantuan.pet.ui.PetStatusPanel
-import com.baituantuan.pet.game.CatchStarsScreen
+import com.baituantuan.pet.ui.SettingsScreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val InkMain = Color(0xFF2E3A6B)
+private val InkSub = Color(0xFF6E7B9F)
+private val InkMuted = Color(0xFF93A0C2)
+private val SkyMain = Color(0xFF5AA6F2)
+private val PinkMain = Color(0xFFF2729F)
+private val VioletMain = Color(0xFF7C73D6)
+private val MintMain = Color(0xFF46B89A)
+private val CardGlass = Color(0xDCFFFFFF)
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -48,11 +71,15 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_GAME = "open_catch_stars_game"
         const val EXTRA_OPEN_LIGHT_DAY = "open_light_day"
     }
+
     private val prefs by lazy { AppPreferences(applicationContext) }
     private val lightDayStore by lazy { LightDayStore(applicationContext) }
+    private val feedback by lazy { AndroidFeedbackPlayer() }
     private var waitingForOverlayPermission = false
+    private var overlayRunning by mutableStateOf(PetOverlayService.isRunning)
     private var openGameTrigger by mutableIntStateOf(0)
     private var openLightDayTrigger by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
@@ -65,10 +92,12 @@ class MainActivity : ComponentActivity() {
         }
         setContent { BaiTuantuanApp() }
     }
-    @Composable private fun BaiTuantuanApp() {
+
+    @Composable
+    private fun BaiTuantuanApp() {
         var name by remember { mutableStateOf<String?>(null) }
         var nameInput by remember { mutableStateOf("") }
-        var running by remember { mutableStateOf(false) }
+        val running = overlayRunning
         var showSettings by remember { mutableStateOf(false) }
         var schedule by remember { mutableStateOf(UserSchedule()) }
         var petState by remember { mutableStateOf(PetState()) }
@@ -76,6 +105,32 @@ class MainActivity : ComponentActivity() {
         var showGame by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) }
         var showLightDay by remember { mutableStateOf(false) }
         var lightDayStatus by remember { mutableStateOf<LightDayWeeklyStatus?>(null) }
+        var remainingLightDays by remember { mutableIntStateOf(LightDayStore.MAX_PER_WEEK) }
+
+        // 主界面点击白团团的小互动
+        var heroTapCount by remember { mutableIntStateOf(0) }
+        var heroHappy by remember { mutableStateOf(false) }
+        val heroLines = remember {
+            listOf(
+                "团团在这里呢，等你来摸摸～",
+                "今天也要慢慢来，团团一直陪着你呀。",
+                "点开悬浮窗，团团就能趴在屏幕边陪你啦！",
+                "呼噜……被点到头顶的感觉软乎乎的～"
+            )
+        }
+        val heroScale by animateFloatAsState(
+            targetValue = if (heroHappy) 1.07f else 1f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+            label = "heroPetScale"
+        )
+        LaunchedEffect(heroTapCount) {
+            if (heroTapCount > 0) {
+                heroHappy = true
+                delay(1200L)
+                heroHappy = false
+            }
+        }
+
         LaunchedEffect(openGameTrigger) {
             if (openGameTrigger > 0) {
                 petState = prefs.readPetState()
@@ -85,138 +140,764 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(openLightDayTrigger) {
             if (openLightDayTrigger > 0) {
                 petState = prefs.readPetState()
-                lightDayStatus = lightDayStore.readWeeklyStatus()
+                val latestLightDay = lightDayStore.readWeeklyStatus()
+                lightDayStatus = latestLightDay
+                remainingLightDays = latestLightDay.remainingCount
                 showLightDay = true
             }
         }
+
         val notificationPermissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) {
             if (Settings.canDrawOverlays(this@MainActivity)) {
                 startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java))
-                running = true
+                overlayRunning = true
             }
         }
-        LaunchedEffect(Unit) { name = prefs.readUserName(); schedule = prefs.readSchedule(); petState = prefs.readPetState() }
-        MaterialTheme { Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFF7FCFF), Color(0xFFE4F2FF), Color(0xFFECE5FF), Color(0xFFFCEAF3))))) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(color = Color(0xB8FFFFFF), shape = RoundedCornerShape(999.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) { Text("白团团 · Kobiton 002", Modifier.padding(horizontal = 13.dp, vertical = 7.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFF7C8CC4)) }
-                        Text("今天也陪着你", Modifier.padding(top = 11.dp), style = MaterialTheme.typography.headlineMedium, color = Color(0xFF2E3A6B))
-                        Text("拖动、轻点，或者长按团团试试看", color = Color(0xFF6B7399), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Box(Modifier.fillMaxWidth().height(290.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(220.dp).background(Brush.radialGradient(listOf(Color(0xF9FFFFFF), Color(0x8ABFE9F7), Color.Transparent)), RoundedCornerShape(999.dp)))
-                        Image(painterResource(R.drawable.pet_standing_default), "白团团", modifier = Modifier.size(210.dp), contentScale = ContentScale.Fit)
-                        Surface(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).widthIn(min = 190.dp, max = 280.dp), color = Color(0xEFFFFFFF), shape = RoundedCornerShape(20.dp), shadowElevation = 7.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
-                            Text(if (name == null) "团团在这里呢，等你来摸摸。" else "${name}，团团在这里呢。", Modifier.padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp), color = Color(0xFF2E3A6B), softWrap = true, maxLines = 3)
+
+        LaunchedEffect(Unit) {
+            name = prefs.readUserName()
+            schedule = prefs.readSchedule()
+            petState = prefs.readPetState()
+            remainingLightDays = lightDayStore.readWeeklyStatus().remainingCount
+        }
+
+        val bubbleText = remember(name, heroTapCount) {
+            if (heroTapCount > 0) {
+                heroLines[heroTapCount % heroLines.size]
+            } else if (name.isNullOrBlank()) {
+                "团团在这里呢，等你来摸摸～"
+            } else {
+                "${name}，团团在这里呢，今天也要好好照顾自己呀。"
+            }
+        }
+
+        MaterialTheme {
+            Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xFFF5FBFF),
+                                    Color(0xFFE5F3FF),
+                                    Color(0xFFEFEAFF),
+                                    Color(0xFFFDEEF6)
+                                )
+                            )
+                        )
+                ) {
+                    // 柔和云朵光晕背景装饰
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 60.dp, y = (-40).dp)
+                            .size(230.dp)
+                            .background(
+                                Brush.radialGradient(listOf(Color(0x66A4D9FF), Color.Transparent)),
+                                CircleShape
+                            )
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .offset(x = (-75).dp, y = (-60).dp)
+                            .size(220.dp)
+                            .background(
+                                Brush.radialGradient(listOf(Color(0x55FFC6E0), Color.Transparent)),
+                                CircleShape
+                            )
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 65.dp, y = 40.dp)
+                            .size(250.dp)
+                            .background(
+                                Brush.radialGradient(listOf(Color(0x55C4BAFF), Color.Transparent)),
+                                CircleShape
+                            )
+                    )
+
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // 1. 顶部实时陪伴状态胶囊 + 标题
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (running) Color(0xEAEBFCF6) else CardGlass,
+                                border = BorderStroke(1.dp, if (running) Color(0xD99BE8CF) else Color.White),
+                                shadowElevation = 3.dp
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (running) MintMain else Color(0xFFA7B5D6))
+                                    )
+                                    Text(
+                                        text = if (running) "白团团 · 桌面陪伴中" else "白团团 · 等待开启陪伴",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (running) Color(0xFF2B7E6B) else InkSub
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "今天也陪着你",
+                                modifier = Modifier.padding(top = 10.dp),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = InkMain
+                            )
+                            Text(
+                                text = "拖动、轻点，或者长按团团试试看",
+                                modifier = Modifier.padding(top = 3.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSub
+                            )
                         }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SchedulePill("🌤 起床", schedule.wakeUpTime, Modifier.weight(1f))
-                        SchedulePill("🌙 睡觉", schedule.expectedSleepTime, Modifier.weight(1f))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SchedulePill("🍚 午饭", schedule.lunchTime, Modifier.weight(1f))
-                        SchedulePill("🍱 晚饭", schedule.dinnerStart, Modifier.weight(1f))
-                    }
-                    SchedulePill("🤫 安静时间", "02:00–07:00", Modifier.fillMaxWidth())
-                    if (name == null) {
-                        Surface(Modifier.fillMaxWidth(), color = Color(0xCFFFFFFF), shape = RoundedCornerShape(24.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("第一次见面，应该怎么称呼你？", style = MaterialTheme.typography.titleMedium, color = Color(0xFF2E3A6B))
-                                OutlinedTextField(nameInput, { nameInput = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), label = { Text("你的称呼") }, singleLine = true)
-                                Button(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), enabled = nameInput.isNotBlank(), onClick = { lifecycleScope.launch { prefs.saveUserName(nameInput); name = nameInput } }) { Text("和团团见面") }
+
+                        // 2. 主角云朵舞台区（气泡独立在上方，不遮挡呆毛）
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                modifier = Modifier.widthIn(min = 200.dp, max = 300.dp),
+                                color = Color(0xF2FFFFFF),
+                                shape = RoundedCornerShape(20.dp),
+                                shadowElevation = 6.dp,
+                                border = BorderStroke(1.dp, Color.White)
+                            ) {
+                                Text(
+                                    text = bubbleText,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                    color = InkMain,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3
+                                )
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+
+                            Box(
+                                modifier = Modifier
+                                    .size(214.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        heroTapCount += 1
+                                        feedback.play("tap")
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(196.dp)
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(Color(0xF5FFFFFF), Color(0x84BAE2FF), Color.Transparent)
+                                            ),
+                                            CircleShape
+                                        )
+                                )
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 10.dp)
+                                        .width(108.dp)
+                                        .height(16.dp)
+                                        .background(
+                                            Brush.radialGradient(listOf(Color(0x3D7C98CE), Color.Transparent)),
+                                            CircleShape
+                                        )
+                                )
+                                Text("✦", color = SkyMain, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopStart).padding(top = 18.dp, start = 16.dp))
+                                Text("✧", color = PinkMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 14.dp))
+                                Text("✦", color = VioletMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 36.dp, start = 18.dp))
+
+                                Image(
+                                    painter = painterResource(if (heroHappy) R.drawable.pet_happy else R.drawable.pet_standing_default),
+                                    contentDescription = "白团团",
+                                    modifier = Modifier
+                                        .size(194.dp)
+                                        .scale(heroScale),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+
+                            // 轻量陪伴状态胶囊（点击查看完整状态面板）
+                            Row(
+                                modifier = Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MoodMiniChip("♥ 心情 ${petState.mood}", Color(0xFFFFF0F6), Color(0xFFC75280)) { showPanel = true }
+                                MoodMiniChip("★ ${PetStateEngine.intimacyStageName(petState.intimacy)}", Color(0xFFF1EEFF), Color(0xFF675EC0)) { showPanel = true }
+                                MoodMiniChip("🍙 饱腹 ${petState.fullness}", Color(0xFFEBF6FF), Color(0xFF3E82CA)) { showPanel = true }
                             }
                         }
-                    }
-                    Surface(Modifier.fillMaxWidth(), color = Color(0xB8FFFFFF), shape = RoundedCornerShape(24.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("悬浮陪伴", style = MaterialTheme.typography.titleMedium, color = Color(0xFF2E3A6B))
-                            Text("让团团在其他应用上方陪着你。长按它会在旁边展开状态气泡。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7399))
-            Button(onClick = {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    waitingForOverlayPermission = true
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java))
-                    running = true
-                }
-            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text(if (running) "白团团运行中" else "开启悬浮窗") }
-            OutlinedButton(onClick = { stopService(Intent(this@MainActivity, PetOverlayService::class.java)); running = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("停止悬浮窗") }
+
+                        // 3. 首次见面取名卡片（仅首次未填称呼时展示）
+                        if (name == null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(26.dp),
+                                color = Color(0xF0FFF8FB),
+                                border = BorderStroke(1.5.dp, Color.White),
+                                shadowElevation = 6.dp
+                            ) {
+                                Column(
+                                    Modifier.padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color(0xFFFFF1F6)
+                                    ) {
+                                        Text(
+                                            text = "👋 初次见面",
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFC75280)
+                                        )
+                                    }
+                                    Text(
+                                        text = "应该怎么称呼你呢？",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkMain
+                                    )
+                                    Text(
+                                        text = "告诉我你的名字，团团以后就能轻轻叫你啦。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkSub
+                                    )
+                                    OutlinedTextField(
+                                        value = nameInput,
+                                        onValueChange = { nameInput = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        label = { Text("你的称呼") },
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = SkyMain,
+                                            unfocusedBorderColor = Color(0x475AA6F2),
+                                            focusedContainerColor = Color.White,
+                                            unfocusedContainerColor = Color(0xF2FFFFFF)
+                                        )
+                                    )
+                                    GradientActionButton(
+                                        text = "和团团见面",
+                                        enabled = nameInput.isNotBlank(),
+                                        brush = Brush.linearGradient(listOf(Color(0xFFF584AC), SkyMain)),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
+                                            val trimmed = nameInput.trim()
+                                            if (trimmed.isNotEmpty()) {
+                                                lifecycleScope.launch {
+                                                    prefs.saveUserName(trimmed)
+                                                    name = trimmed
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                         }
+
+                        // 4. 悬浮陪伴主控卡片
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = CardGlass,
+                            border = BorderStroke(1.dp, Color.White),
+                            shadowElevation = 5.dp
+                        ) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "☁  悬浮陪伴",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkMain
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (running) Color(0xFFE9FBF5) else Color(0xFFEFF4FF)
+                                    ) {
+                                        Text(
+                                            text = if (running) "陪伴中" else "未开启",
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (running) Color(0xFF2B7E6B) else InkSub
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "让团团在其他应用上方陪着你。长按它会在旁边展开状态面板。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSub
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    GradientActionButton(
+                                        text = if (running) "✓  正在桌面上陪你" else "✨  开启悬浮窗陪伴",
+                                        enabled = true,
+                                        brush = if (running) {
+                                            Brush.linearGradient(listOf(Color(0xFF56C6A8), Color(0xFF42B295)))
+                                        } else {
+                                            Brush.linearGradient(listOf(Color(0xFF6EB9FF), SkyMain, Color(0xFF4A92E3)))
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            if (!Settings.canDrawOverlays(this@MainActivity)) {
+                                                waitingForOverlayPermission = true
+                                                startActivity(
+                                                    Intent(
+                                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                        Uri.parse("package:$packageName")
+                                                    )
+                                                )
+                                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                            ) {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java))
+                                                overlayRunning = true
+                                            }
+                                        }
+                                    )
+                                    if (running) {
+                                        Surface(
+                                            onClick = {
+                                                stopService(Intent(this@MainActivity, PetOverlayService::class.java))
+                                                overlayRunning = false
+                                            },
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = Color(0xFFF4F7FF),
+                                            border = BorderStroke(1.dp, Color(0x386E7B9F))
+                                        ) {
+                                            Text(
+                                                text = "暂停陪伴",
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = InkSub
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 5. 互动双列功能磁贴（接住星星 + 今天的轻松日）
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            FeatureTile(
+                                icon = "★",
+                                iconTint = VioletMain,
+                                title = "接住星星",
+                                subtitle = "30 秒接星小游戏",
+                                brush = Brush.linearGradient(listOf(Color(0xFFF7F4FF), Color(0xFFEBE5FF))),
+                                modifier = Modifier.weight(1f),
+                                onClick = { showGame = true }
+                            )
+                            FeatureTile(
+                                icon = "☁",
+                                iconTint = SkyMain,
+                                title = "今天的轻松日",
+                                subtitle = "本周剩余 $remainingLightDays / ${LightDayStore.MAX_PER_WEEK} 次",
+                                brush = Brush.linearGradient(listOf(Color(0xFFFFF5F9), Color(0xFFEAF5FF))),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    lifecycleScope.launch {
+                                        val latestLightDay = lightDayStore.readWeeklyStatus()
+                                        lightDayStatus = latestLightDay
+                                        remainingLightDays = latestLightDay.remainingCount
+                                        showLightDay = true
+                                    }
+                                }
+                            )
+                        }
+
+                        // 6. 今日作息与安静时间统一卡片
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = CardGlass,
+                            border = BorderStroke(1.dp, Color.White),
+                            shadowElevation = 5.dp
+                        ) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "🕒  今日作息",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkMain
+                                    )
+                                    Text(
+                                        text = "跟着你的节奏",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InkMuted
+                                    )
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    ScheduleCell("🌤 起床", schedule.wakeUpTime, Color(0xFFF0F8FF), Modifier.weight(1f))
+                                    ScheduleCell("🌙 睡觉", schedule.expectedSleepTime, Color(0xFFF4F1FF), Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    ScheduleCell("🍚 午饭", schedule.lunchTime, Color(0xFFFFF5F8), Modifier.weight(1f))
+                                    ScheduleCell("🍱 晚饭", schedule.dinnerStart, Color(0xFFF2F6FF), Modifier.weight(1f))
+                                }
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Brush.horizontalGradient(listOf(Color(0xFFF3F0FF), Color(0xFFEEF6FF))))
+                                        .padding(horizontal = 13.dp, vertical = 10.dp)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "🤫  安静时间",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InkMain
+                                            )
+                                            Text(
+                                                text = "不主动打扰，仍回应你的主动点击",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = InkSub
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = Color(0xDBFFFFFF)
+                                        ) {
+                                            Text(
+                                                text = "02:00–07:00",
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = VioletMain
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 7. 底部可折叠「团团的小设置」卡片
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = CardGlass,
+                            border = BorderStroke(1.dp, Color.White),
+                            shadowElevation = 5.dp
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showSettings = !showSettings }
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(13.dp))
+                                                .background(
+                                                    Brush.linearGradient(listOf(Color(0xFFEBF5FF), Color(0xFFF3EEFF)))
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("⚙", fontSize = 16.sp, color = SkyMain)
+                                        }
+                                        Column {
+                                            Text(
+                                                text = "团团的小设置",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InkMain
+                                            )
+                                            Text(
+                                                text = "调整起床、饭点与早餐提醒",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = InkSub
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(if (showSettings) Color(0xFFEBF6FF) else Color(0xFFF1F5FF)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (showSettings) "⌃" else "⌄",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (showSettings) SkyMain else InkSub
+                                        )
+                                    }
+                                }
+                                AnimatedVisibility(visible = showSettings) {
+                                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                                        HorizontalDivider(color = Color(0x248296C8), modifier = Modifier.padding(bottom = 12.dp))
+                                        SettingsScreen(schedule) { updated ->
+                                            schedule = updated
+                                            showSettings = false
+                                            lifecycleScope.launch {
+                                                prefs.saveSchedule(updated)
+                                                if (running) {
+                                                    startForegroundService(
+                                                        Intent(this@MainActivity, PetOverlayService::class.java)
+                                                            .setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
                     }
-                    Button(
-                        onClick = { showGame = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C63C9))
-                    ) { Text("★  和团团玩：接住星星") }
-                    Button(
-                        onClick = {
+                }
+
+                if (showPanel) {
+                    PetStatusPanel(
+                        state = petState,
+                        onFeed = {
                             lifecycleScope.launch {
-                                lightDayStatus = lightDayStore.readWeeklyStatus()
-                                showLightDay = true
+                                val latest = prefs.readPetState()
+                                val outcome = PetStateEngine.applyFeed(latest, PetFood.ONIGIRI)
+                                petState = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5AA6F2))
-                    ) { Text("☁  查看今天的轻松日") }
-                    Button(onClick = { showSettings = !showSettings }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
-                    if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated); if (running) startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)) } }
-                }
-            }
-            if (showPanel) PetStatusPanel(petState, onFeed = {
-                lifecycleScope.launch {
-                    val latest = prefs.readPetState()
-                    val outcome = PetStateEngine.applyFeed(latest, PetFood.ONIGIRI)
-                    petState = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
-                }
-            }, onGame = { showPanel = false; showGame = true }, onDismiss = { showPanel = false })
-            if (showGame) CatchStarsScreen(onFinished = { reward ->
-                lifecycleScope.launch {
-                    val latest = prefs.readPetState()
-                    val updatedBase = latest.copy(
-                        mood = (latest.mood + reward.moodDelta).coerceIn(PetStateEngine.MIN_MOOD, 100),
-                        lonely = (latest.lonely - 15).coerceAtLeast(0),
-                        lastInteractionAt = System.currentTimeMillis()
+                        onGame = { showPanel = false; showGame = true },
+                        onDismiss = { showPanel = false }
                     )
-                    petState = prefs.savePetStateWithIntimacyGain(updatedBase, reward.intimacyDelta)
                 }
-            }, onDismiss = { showGame = false })
-            val currentLightDay = lightDayStatus
-            if (showLightDay && currentLightDay != null) {
-                LightDayDialog(
-                    status = currentLightDay,
-                    userName = name,
-                    onComplete = { _, choice ->
-                        lifecycleScope.launch {
-                            lightDayStore.markShown()
-                            val latest = prefs.readPetState()
-                            val updatedBase = latest.copy(
-                                mood = (latest.mood + choice.moodBonus).coerceIn(PetStateEngine.MIN_MOOD, 100),
-                                energy = (latest.energy + choice.energyBonus).coerceIn(PetStateEngine.MIN_ENERGY, 100),
-                                lonely = (latest.lonely - choice.lonelyReduce).coerceAtLeast(0),
-                                lastInteractionAt = System.currentTimeMillis()
-                            )
-                            petState = prefs.savePetStateWithIntimacyGain(updatedBase, choice.intimacyGain)
-                        }
-                    },
-                    onDismiss = { showLightDay = false }
-                )
+
+                if (showGame) {
+                    CatchStarsScreen(
+                        onFinished = { reward ->
+                            lifecycleScope.launch {
+                                val latest = prefs.readPetState()
+                                val updatedBase = latest.copy(
+                                    mood = (latest.mood + reward.moodDelta).coerceIn(PetStateEngine.MIN_MOOD, 100),
+                                    lonely = (latest.lonely - 15).coerceAtLeast(0),
+                                    lastInteractionAt = System.currentTimeMillis()
+                                )
+                                petState = prefs.savePetStateWithIntimacyGain(updatedBase, reward.intimacyDelta)
+                            }
+                        },
+                        onDismiss = { showGame = false }
+                    )
+                }
+
+                val currentLightDay = lightDayStatus
+                if (showLightDay && currentLightDay != null) {
+                    LightDayDialog(
+                        status = currentLightDay,
+                        userName = name,
+                        onComplete = { _, choice ->
+                            lifecycleScope.launch {
+                                lightDayStore.markShown()
+                                remainingLightDays = lightDayStore.readWeeklyStatus().remainingCount
+                                val latest = prefs.readPetState()
+                                val updatedBase = latest.copy(
+                                    mood = (latest.mood + choice.moodBonus).coerceIn(PetStateEngine.MIN_MOOD, 100),
+                                    energy = (latest.energy + choice.energyBonus).coerceIn(PetStateEngine.MIN_ENERGY, 100),
+                                    lonely = (latest.lonely - choice.lonelyReduce).coerceAtLeast(0),
+                                    lastInteractionAt = System.currentTimeMillis()
+                                )
+                                petState = prefs.savePetStateWithIntimacyGain(updatedBase, choice.intimacyGain)
+                            }
+                        },
+                        onDismiss = { showLightDay = false }
+                    )
+                }
             }
-        } }
+        }
     }
 
-    @Composable private fun SchedulePill(label: String, value: String, modifier: Modifier) {
-        Surface(modifier, color = Color(0xB8FFFFFF), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, color = Color(0xFF6B7399), style = MaterialTheme.typography.bodySmall); Text(value, color = Color(0xFF7F77BD), style = MaterialTheme.typography.labelMedium) }
+    @Composable
+    private fun MoodMiniChip(text: String, bg: Color, contentColor: Color, onClick: () -> Unit) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(999.dp),
+            color = bg,
+            border = BorderStroke(1.dp, Color.White),
+            shadowElevation = 2.dp
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor
+            )
+        }
+    }
+
+    @Composable
+    private fun GradientActionButton(
+        text: String,
+        enabled: Boolean,
+        brush: Brush,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit
+    ) {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (enabled) brush else Brush.linearGradient(listOf(Color(0x80B0BCD8), Color(0x80B0BCD8))))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+    }
+
+    @Composable
+    private fun FeatureTile(
+        icon: String,
+        iconTint: Color,
+        title: String,
+        subtitle: String,
+        brush: Brush,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit
+    ) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = RoundedCornerShape(22.dp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, Color.White),
+            shadowElevation = 5.dp
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(brush)
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = "›",
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = InkMuted
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xEBFFFFFF),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(icon, fontSize = 18.sp, color = iconTint, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InkMain
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSub,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ScheduleCell(label: String, value: String, bg: Color, modifier: Modifier) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            color = bg,
+            border = BorderStroke(1.dp, Color(0xE6FFFFFF))
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, color = InkSub, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(value, color = InkMain, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
         }
     }
 
@@ -233,11 +914,15 @@ class MainActivity : ComponentActivity() {
             recreate()
         }
     }
+
     override fun onResume() {
         super.onResume()
         if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) {
             waitingForOverlayPermission = false
             startForegroundService(Intent(this, PetOverlayService::class.java))
+            overlayRunning = true
+        } else {
+            overlayRunning = PetOverlayService.isRunning
         }
     }
 }
