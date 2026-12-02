@@ -59,6 +59,7 @@ class PetOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_RESCHEDULE_REMINDERS) { checkProactiveReminder(); scheduleNextReminderCheck() }
         if (intent?.action == ACTION_REFRESH_WEATHER) { syncWeatherForOverlay(forceRefresh = false) }
+        if (intent?.action == ACTION_REFRESH_FEEDBACK) { syncFeedbackSettings() }
         return START_STICKY
     }
 
@@ -245,6 +246,7 @@ class PetOverlayService : Service() {
                 }
             }
         }
+        syncFeedbackSettings()
         syncWeatherForOverlay(forceRefresh = false)
         val screenWidth = resources.displayMetrics.widthPixels
         val initialWidth = maxOf(220 + (20 * resources.displayMetrics.density).toInt(), (180 * resources.displayMetrics.density).toInt())
@@ -258,6 +260,15 @@ class PetOverlayService : Service() {
             y = 120
         }
         runCatching { windowManager?.addView(overlayView, params) }
+    }
+
+    private fun syncFeedbackSettings() {
+        scope.launch {
+            val sound = prefs.readSoundEnabled()
+            val haptic = prefs.readHapticEnabled()
+            feedback.soundEnabled = sound
+            android.os.Handler(mainLooper).post { overlayView?.setHapticEnabled(haptic) }
+        }
     }
 
     private fun syncWeatherForOverlay(forceRefresh: Boolean) {
@@ -368,6 +379,7 @@ class PetOverlayService : Service() {
         @Volatile var isRunning: Boolean = false
         const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"
         const val ACTION_REFRESH_WEATHER = "com.baituantuan.pet.REFRESH_WEATHER"
+        const val ACTION_REFRESH_FEEDBACK = "com.baituantuan.pet.REFRESH_FEEDBACK"
         private const val CHANNEL_ID = "pet_overlay"
         private const val NOTIFICATION_ID = 1001
         private const val POUT_WINDOW_MS = 4_000L

@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
         var weatherStatusNote by remember { mutableStateOf("") }
         var restDayConfig by remember { mutableStateOf(RestDayConfig()) }
         var restDayBannerText by remember { mutableStateOf<String?>(null) }
+        var soundEnabled by remember { mutableStateOf(true) }
+        var hapticEnabled by remember { mutableStateOf(true) }
 
         // 主界面点击白团团的小互动
         var heroTapCount by remember { mutableIntStateOf(0) }
@@ -174,6 +176,9 @@ class MainActivity : ComponentActivity() {
             remainingLightDays = lightDayStore.readWeeklyStatus().remainingCount
             val loadedRest = prefs.readRestDayConfig()
             restDayConfig = loadedRest
+            soundEnabled = prefs.readSoundEnabled()
+            hapticEnabled = prefs.readHapticEnabled()
+            feedback.soundEnabled = soundEnabled
             if (loadedRest.shouldCongratulateNow(respectQuietHours = false)) {
                 val today = loadedRest.todayKey()
                 prefs.markRestDayCongratulated(today)
@@ -765,6 +770,33 @@ class MainActivity : ComponentActivity() {
                                             weatherSummary = weatherStatusNote,
                                             weatherUpdating = weatherUpdating,
                                             restDayConfig = restDayConfig,
+                                            soundEnabled = soundEnabled,
+                                            onToggleSound = { enabled ->
+                                                soundEnabled = enabled
+                                                feedback.soundEnabled = enabled
+                                                lifecycleScope.launch {
+                                                    prefs.saveSoundEnabled(enabled)
+                                                    if (running) {
+                                                        startForegroundService(
+                                                            Intent(this@MainActivity, PetOverlayService::class.java)
+                                                                .setAction(PetOverlayService.ACTION_REFRESH_FEEDBACK)
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            hapticEnabled = hapticEnabled,
+                                            onToggleHaptic = { enabled ->
+                                                hapticEnabled = enabled
+                                                lifecycleScope.launch {
+                                                    prefs.saveHapticEnabled(enabled)
+                                                    if (running) {
+                                                        startForegroundService(
+                                                            Intent(this@MainActivity, PetOverlayService::class.java)
+                                                                .setAction(PetOverlayService.ACTION_REFRESH_FEEDBACK)
+                                                        )
+                                                    }
+                                                }
+                                            },
                                             onSaveRestDayConfig = { nextRest ->
                                                 lifecycleScope.launch {
                                                     prefs.saveRestDayConfig(nextRest)

@@ -137,6 +137,7 @@ class PetOverlayView(
     private var dockedEdge = 1 // 0: 左边, 1: 右边, 2: 底边
     private var bubbleToken = 0
     private var temporaryPoseUntilMs = 0L
+    private var hapticEnabled = true
     private val defaultBubbleDurationMs = 3200L
     private var snapAnimator: ValueAnimator? = null
     private var poutRotAnimator: ObjectAnimator? = null
@@ -310,7 +311,7 @@ class PetOverlayView(
         }
         addView(primaryActionsRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
 
-        // 3.5 六种食物投喂抽屉（点击「投喂团团」展开）
+        // 3.5 食物与饮品投喂抽屉（点击「投喂团团」展开）
         foodDrawer.apply {
             addView(TextView(context).apply {
                 text = "挑一样喂给白团团吧："
@@ -320,11 +321,7 @@ class PetOverlayView(
                 setPadding(dp(2), 0, dp(2), dp(6))
             }, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
 
-            val foodRows = listOf(
-                listOf(PetFood.ONIGIRI, PetFood.SET_MEAL),
-                listOf(PetFood.STRAWBERRY_CAKE, PetFood.WARM_MILK),
-                listOf(PetFood.WARM_WATER, PetFood.COOKIES)
-            )
+            val foodRows = PetFood.values().toList().chunked(2)
             foodRows.forEachIndexed { rowIndex, items ->
                 val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
                 items.forEachIndexed { colIndex, food ->
@@ -347,6 +344,11 @@ class PetOverlayView(
                     }
                     row.addView(btn, LinearLayout.LayoutParams(0, dp(33), 1f).apply {
                         if (colIndex > 0) marginStart = dp(6)
+                    })
+                }
+                if (items.size == 1) {
+                    row.addView(View(context), LinearLayout.LayoutParams(0, dp(33), 1f).apply {
+                        marginStart = dp(6)
                     })
                 }
                 addView(row, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
@@ -758,6 +760,9 @@ class PetOverlayView(
             setPoseForState(state)
         }
     }
+    fun setHapticEnabled(enabled: Boolean) {
+        hapticEnabled = enabled
+    }
     fun updateWeather(snapshot: WeatherSnapshot) {
         currentWeather = snapshot
         if (statusPanel.visibility == VISIBLE) bindStatus(currentState)
@@ -792,6 +797,13 @@ class PetOverlayView(
             "coding" -> R.drawable.pet_coding
             "eating" -> R.drawable.pet_eating
             "drink" -> R.drawable.pet_drink
+            "milk" -> R.drawable.pet_milk
+            "juice" -> R.drawable.pet_juice
+            "coffee" -> R.drawable.pet_coffee
+            "watermelon" -> R.drawable.pet_watermelon
+            "reading" -> R.drawable.pet_reading
+            "desk_rest" -> R.drawable.pet_desk_rest
+            "very_sleepy" -> R.drawable.pet_very_sleepy
             "sleepy" -> R.drawable.pet_sleepy
             else -> R.drawable.pet_companion
         }
@@ -821,12 +833,15 @@ class PetOverlayView(
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val weatherPose = currentWeather.poseDrawableOrNull(hour)
         return when {
-            state.energy < 30 || hour >= 23 || hour < 7 -> R.drawable.pet_sleepy
+            hour in 0..6 || state.energy < 22 -> R.drawable.pet_very_sleepy
+            state.energy < 30 || hour >= 23 -> R.drawable.pet_sleepy
             state.fullness < 35 -> R.drawable.pet_eating
             state.lonely >= 65 -> R.drawable.pet_aggrieved
             weatherPose != null -> weatherPose
+            state.energy in 30..45 -> R.drawable.pet_desk_rest
             hour in 7..12 -> R.drawable.pet_school
             hour in 13..18 -> R.drawable.pet_coding
+            hour in 19..21 -> R.drawable.pet_reading
             state.mood >= 80 -> R.drawable.pet_happy
             else -> R.drawable.pet_companion
         }
@@ -880,14 +895,20 @@ class PetOverlayView(
         state.mood < 40 -> "有一点安静"
         else -> "舒服地陪着你"
     }
-    private fun activityFor(state: PetState) = when {
-        state.energy < 30 -> "准备睡觉"
-        state.fullness < 30 -> "肚肚空空"
-        currentWeather.kind == WeatherKind.SUNNY -> "晴天吃冰棍"
-        currentWeather.kind == WeatherKind.RAINY -> "雨天躲雨"
-        currentWeather.kind == WeatherKind.SNOWY -> "雪地玩雪"
-        state.mood > 80 -> "轻松画画"
-        else -> "上学 / 写代码"
+    private fun activityFor(state: PetState): String {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when {
+            hour in 0..6 || state.energy < 22 -> "深夜好困"
+            state.energy < 30 || hour >= 23 -> "准备睡觉"
+            state.fullness < 30 -> "肚肚空空"
+            currentWeather.kind == WeatherKind.SUNNY -> "晴天吃冰棍"
+            currentWeather.kind == WeatherKind.RAINY -> "雨天躲雨"
+            currentWeather.kind == WeatherKind.SNOWY -> "雪地玩雪"
+            state.energy in 30..45 -> "趴桌发呆"
+            hour in 19..21 -> "安静看书"
+            state.mood > 80 -> "轻松画画"
+            else -> "上学 / 写代码"
+        }
     }
 
     private fun handleTouchEvent(event: MotionEvent): Boolean {
@@ -956,7 +977,9 @@ class PetOverlayView(
                 isDraggingPet = false
                 if (!moved && !longPressed) {
                     petImage.rotation = 0f
-                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    if (hapticEnabled) {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
                     onTap()
                     performClick()
                 } else if (moved) {

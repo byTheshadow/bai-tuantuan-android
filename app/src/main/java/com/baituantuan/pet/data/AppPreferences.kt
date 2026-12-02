@@ -49,6 +49,8 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val restWeeklyDays = stringPreferencesKey("rest_weekly_days")
         val restCustomDates = stringPreferencesKey("rest_custom_dates")
         val restLastCongratulatedDate = stringPreferencesKey("rest_last_congratulated_date")
+        val soundEnabled = booleanPreferencesKey("sound_enabled")
+        val hapticEnabled = booleanPreferencesKey("haptic_enabled")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -235,5 +237,15 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         context.dataStore.edit { p ->
             p[Keys.restLastCongratulatedDate] = dateKey
         }
+    }
+
+    suspend fun readSoundEnabled(): Boolean = context.dataStore.data.first()[Keys.soundEnabled] ?: true
+    suspend fun saveSoundEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.soundEnabled] = enabled }
+    }
+
+    suspend fun readHapticEnabled(): Boolean = context.dataStore.data.first()[Keys.hapticEnabled] ?: true
+    suspend fun saveHapticEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.hapticEnabled] = enabled }
     }
 }

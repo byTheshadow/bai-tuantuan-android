@@ -17,9 +17,12 @@ enum class PetFood(
     ONIGIRI("onigiri", "🍙 小饭团", 20, 2, 3, 6, 2, "eating", "啊呜一口小饭团，肚肚暖呼呼的！"),
     SET_MEAL("set_meal", "🍱 定食套餐", 30, 4, 6, 8, 2, "eating", "哇是丰盛的定食套餐！营养满满～"),
     STRAWBERRY_CAKE("strawberry_cake", "🍰 草莓蛋糕", 14, 7, 2, 8, 2, "eating", "甜甜的草莓蛋糕，团团开心得晃耳朵啦！"),
-    WARM_MILK("warm_milk", "🥛 热牛奶", 12, 3, 8, 6, 2, "drink", "咕噜咕噜喝完热牛奶，精神回来一点啦～"),
+    WARM_MILK("warm_milk", "🥛 热牛奶", 12, 3, 8, 6, 2, "milk", "咕噜咕噜喝完热牛奶，精神回来一点啦～"),
     WARM_WATER("warm_water", "💧 温水", 6, 2, 5, 4, 1, "drink", "喝口温水润润喉，你也要记得喝水呀。"),
-    COOKIES("cookies", "🍪 小曲奇", 10, 5, 2, 6, 2, "eating", "咔滋咔滋，小曲奇好香呀！")
+    COOKIES("cookies", "🍪 小曲奇", 10, 5, 2, 6, 2, "eating", "咔滋咔滋，小曲奇好香呀！"),
+    WATERMELON("watermelon", "🍉 冰西瓜", 12, 6, 4, 6, 2, "watermelon", "咔嚓一口甜西瓜，清爽得想转圈圈～"),
+    ORANGE_JUICE("orange_juice", "🍊 鲜榨果汁", 10, 5, 6, 5, 2, "juice", "酸酸甜甜的果汁，喝完心情亮晶晶的！"),
+    LATTE("latte", "☕ 香浓咖啡", 6, 4, 12, 5, 2, "coffee", "唔，微苦带香的咖啡，团团瞬间精神起来啦～")
 }
 
 data class FeedOutcome(

@@ -3,8 +3,11 @@ package com.baituantuan.pet.engine
 import android.media.AudioManager
 import android.media.ToneGenerator
 
-class AndroidFeedbackPlayer : SoundEffectPlayer {
+class AndroidFeedbackPlayer(
+    @Volatile var soundEnabled: Boolean = true
+) : SoundEffectPlayer {
     override fun play(effect: String) {
+        if (!soundEnabled) return
         val tone = when (effect) {
             "tap" -> ToneGenerator.TONE_PROP_BEEP
             "pat_head" -> ToneGenerator.TONE_PROP_ACK

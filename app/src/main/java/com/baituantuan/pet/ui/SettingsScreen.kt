@@ -35,6 +35,10 @@ fun SettingsScreen(
     onSaveWeatherCity: (String) -> Unit = {},
     restDayConfig: RestDayConfig = RestDayConfig(),
     onSaveRestDayConfig: (RestDayConfig) -> Unit = {},
+    soundEnabled: Boolean = true,
+    onToggleSound: (Boolean) -> Unit = {},
+    hapticEnabled: Boolean = true,
+    onToggleHaptic: (Boolean) -> Unit = {},
     onSave: (UserSchedule) -> Unit
 ) {
     var current by remember(schedule) { mutableStateOf(schedule) }
@@ -214,6 +218,81 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = SettingsSub
                 )
+            }
+        }
+
+        // 声音与触感反馈开关（图书馆/办公室可一键静音）
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFF4F6FF),
+            border = BorderStroke(1.dp, Color(0x337C73D6))
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "🔊  互动音效",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SettingsInk
+                        )
+                        Text(
+                            text = if (soundEnabled) "轻点、摸摸头时会发出提示音" else "已静音，适合图书馆或办公场合",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SettingsSub
+                        )
+                    }
+                    Switch(
+                        checked = soundEnabled,
+                        onCheckedChange = onToggleSound,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = SettingsSky,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFFD5DCEE),
+                            uncheckedBorderColor = Color.Transparent
+                        )
+                    )
+                }
+                HorizontalDivider(color = Color(0x1F7C73D6))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "📳  触感震动",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = SettingsInk
+                        )
+                        Text(
+                            text = if (hapticEnabled) "轻点团团时会有轻轻的震动回应" else "已关闭触感震动",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SettingsSub
+                        )
+                    }
+                    Switch(
+                        checked = hapticEnabled,
+                        onCheckedChange = onToggleHaptic,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = SettingsViolet,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFFD5DCEE),
+                            uncheckedBorderColor = Color.Transparent
+                        )
+                    )
+                }
             }
         }
 
