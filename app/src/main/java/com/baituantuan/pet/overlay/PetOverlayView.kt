@@ -104,7 +104,15 @@ private class CuteRingStatView(
     }
 }
 
-class PetOverlayView(context: Context, private val onTap: () -> Unit, private val onLongPress: () -> Unit, private val onMoodSelected: (UserMood) -> Unit, private val onPatHead: () -> Unit, private val onSizeChanged: (Int) -> Unit) : FrameLayout(context) {
+class PetOverlayView(
+    context: Context,
+    private val onTap: () -> Unit,
+    private val onLongPress: () -> Unit,
+    private val onMoodSelected: (UserMood) -> Unit,
+    private val onPatHead: () -> Unit,
+    private val onSizeChanged: (Int) -> Unit,
+    private val onPlayCatchStars: () -> Unit = {}
+) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
     private fun dpF(value: Float) = value * density
@@ -117,12 +125,18 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     private var longPressed = false
     private var petSizePercent = 100
     private var petSizePx = 220
+    private var dockedEdge = 1 // 0: 左边, 1: 右边, 2: 底边
+    private var bubbleToken = 0
+    private val defaultBubbleDurationMs = 3200L
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTask = Runnable { if (!moved) { longPressed = true; onLongPress() } }
     private val petImage = ImageView(context).apply {
         setImageResource(R.drawable.pet_standing_default)
         adjustViewBounds = true
         contentDescription = "白团团"
+    }
+    private val petHolder = FrameLayout(context).apply {
+        addView(petImage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
     private val speechBubble = TextView(context).apply {
         text = "团团在这里呢，等你来摸摸～"
@@ -344,6 +358,25 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             }, LinearLayout.LayoutParams(dp(30), dp(28)))
         }
         addView(sizeCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
+
+        // 6. 接住星星小游戏入口按钮
+        addView(TextView(context).apply {
+            text = "★  和团团玩：接住星星"
+            setTextColor(Color.rgb(98, 92, 184))
+            textSize = 13.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            includeFontPadding = false
+            minHeight = dp(38)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(Color.rgb(241, 236, 255), dpF(16f), Color.rgb(212, 202, 245), dp(1))
+            setOnClickListener {
+                hideStatus()
+                onPlayCatchStars()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
     }
     private val statusPanel = BoundedScrollView(context).apply {
         isVerticalScrollBarEnabled = false
@@ -357,14 +390,28 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
     private val panelWidth = min(dp(304), (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtLeast(dp(260)))
     init {
         setBackgroundColor(Color.TRANSPARENT)
-        addView(petImage, LayoutParams(petSizePx, petSizePx).apply { leftMargin = dp(6); topMargin = dp(42) })
-        addView(speechBubble, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6); rightMargin = dp(6); topMargin = 0 })
-        addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4); topMargin = petSizePx + dp(46) })
+        addView(petHolder, LayoutParams(petSizePx, petSizePx).apply {
+            gravity = Gravity.TOP or Gravity.END
+            topMargin = dp(42)
+        })
+        addView(speechBubble, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.END
+            leftMargin = dp(6)
+            rightMargin = dp(6)
+            topMargin = 0
+        })
+        addView(statusPanel, LayoutParams(panelWidth, LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            leftMargin = dp(4)
+            rightMargin = dp(4)
+            topMargin = petSizePx + dp(46)
+        })
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
         statusPanel.setOnClickListener { }
         speechBubble.setOnClickListener { }
         startBreathing()
+        showBubble("团团在这里呢，等你来摸摸～", 3500L)
     }
 
     private fun startBreathing() {
@@ -393,6 +440,7 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
 
     private fun spawnFloatingHearts(symbol: String) {
         val offsets = listOf(-24f, -6f, 12f, 26f)
+        val anchorX = if (petHolder.width > 0) petHolder.left + petHolder.width * 0.45f else petSizePx * 0.42f
         offsets.forEachIndexed { idx, dxDp ->
             val heart = TextView(context).apply {
                 text = symbol
@@ -402,7 +450,7 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
                 scaleX = 0.6f
                 scaleY = 0.6f
             }
-            val startLeft = (petSizePx * 0.42f + dpF(dxDp * 0.6f)).toInt().coerceAtLeast(0)
+            val startLeft = (anchorX + dpF(dxDp * 0.6f)).toInt().coerceAtLeast(0)
             val startTop = dp(28)
             addView(heart, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 leftMargin = startLeft
@@ -427,7 +475,7 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         }
     }
 
-    fun showStatus(state: PetState) {
+    private fun bindStatus(state: PetState) {
         currentState = state
         feelText.text = "现在 ${moodText(state)}"
         activityText.text = activityFor(state)
@@ -438,9 +486,13 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         intimacyRing.setValue(state.intimacy)
         fullnessRing.setValue(state.fullness)
         updateMoodSelection(state.userMood)
+    }
+
+    fun showStatus(state: PetState) {
+        bindStatus(state)
         statusPanel.visibility = VISIBLE
         syncWindowBounds(expanded = true)
-        speechBubble.text = "被你摸到啦，团团会安静陪着你～"
+        showBubble("被你摸到啦，团团会安静陪着你～")
     }
     private fun updateMoodSelection(selected: UserMood) {
         moodButtons.forEach { (mood, btn) ->
@@ -457,24 +509,79 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         statusPanel.visibility = GONE
         syncWindowBounds(expanded = false)
     }
+    private fun collapsedWindowWidth() = max(petSizePx + dp(20), dp(180))
+    private fun expandedWindowWidth() = panelWidth + dp(12)
+    private fun applyDockAlignment() {
+        val horizontalGravity = when (dockedEdge) {
+            0 -> Gravity.START
+            1 -> Gravity.END
+            else -> Gravity.CENTER_HORIZONTAL
+        }
+        (petHolder.layoutParams as? LayoutParams)?.let {
+            it.gravity = Gravity.TOP or horizontalGravity
+            petHolder.layoutParams = it
+        }
+        (speechBubble.layoutParams as? LayoutParams)?.let {
+            it.gravity = Gravity.TOP or horizontalGravity
+            speechBubble.layoutParams = it
+        }
+    }
     private fun syncWindowBounds(expanded: Boolean) {
         val params = layoutParams as? WindowManager.LayoutParams ?: return
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        params.width = if (expanded) panelWidth + dp(12) else max(petSizePx + dp(20), dp(180))
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val targetWidth = if (expanded) expandedWindowWidth() else collapsedWindowWidth()
+        params.gravity = Gravity.TOP or Gravity.START
+        params.width = targetWidth
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
-        if (expanded) {
-            val maxY = (resources.displayMetrics.heightPixels * 0.30f).toInt().coerceAtLeast(dp(24))
-            if (params.y > maxY) params.y = maxY
+        params.x = when (dockedEdge) {
+            0 -> 0
+            1 -> (screenWidth - targetWidth).coerceAtLeast(0)
+            else -> ((screenWidth - targetWidth) / 2).coerceAtLeast(0)
         }
+        if (expanded) {
+            val maxY = (screenHeight * 0.28f).toInt().coerceAtLeast(dp(24))
+            if (params.y > maxY) params.y = maxY
+        } else if (dockedEdge == 2) {
+            params.y = (screenHeight - dp(42) - petSizePx - dp(12)).coerceAtLeast(0)
+        }
+        applyDockAlignment()
         runCatching { manager.updateViewLayout(this, params) }
     }
-    fun showMoodSaved(label: String) { speechBubble.text = "收到啦，团团会记得你现在的感觉：$label"; bounce() }
-    fun showBubble(text: String) { speechBubble.text = text }
-    fun updateState(state: PetState) { currentState = state; if (statusPanel.visibility == VISIBLE) showStatus(state); setPoseForState(state) }
+    fun showMoodSaved(message: String) { showBubble(message); bounce() }
+    fun showBubble(text: String, durationMs: Long = defaultBubbleDurationMs) {
+        val token = ++bubbleToken
+        speechBubble.animate().cancel()
+        speechBubble.text = text
+        speechBubble.alpha = 1f
+        speechBubble.visibility = VISIBLE
+        if (durationMs > 0L) {
+            handler.postDelayed({
+                if (token == bubbleToken) {
+                    speechBubble.animate()
+                        .alpha(0f)
+                        .setDuration(260L)
+                        .withEndAction {
+                            if (token == bubbleToken) {
+                                speechBubble.visibility = GONE
+                                speechBubble.alpha = 1f
+                            }
+                        }
+                        .start()
+                }
+            }, durationMs)
+        }
+    }
+    fun updateState(state: PetState) {
+        currentState = state
+        if (statusPanel.visibility == VISIBLE) bindStatus(state)
+        setPoseForState(state)
+    }
     fun setPetSize(percent: Int, notify: Boolean = false) {
         petSizePercent = percent.coerceIn(70, 135)
         petSizePx = (220 * petSizePercent / 100f).toInt()
-        petImage.layoutParams = (petImage.layoutParams as LayoutParams).apply { width = petSizePx; height = petSizePx }
+        petHolder.layoutParams = (petHolder.layoutParams as LayoutParams).apply { width = petSizePx; height = petSizePx }
         (statusPanel.layoutParams as? LayoutParams)?.let { it.topMargin = petSizePx + dp(46); statusPanel.layoutParams = it }
         statusContent.findViewWithTag<TextView>("size_value")?.text = "$petSizePercent%"
         if (notify) onSizeChanged(petSizePercent)
@@ -491,11 +598,13 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             "sleepy" -> R.drawable.pet_sleepy
             else -> R.drawable.pet_companion
         }
+        petHolder.scaleX = 1f
         petImage.setImageResource(pose)
         val token = ++temporaryPoseToken
         if (durationMs > 0) handler.postDelayed({ if (token == temporaryPoseToken) setPoseForState(currentState) }, durationMs)
     }
     private fun setPoseForState(state: PetState) {
+        petHolder.scaleX = 1f
         petImage.setImageResource(poseForState(state))
     }
     private fun poseForState(state: PetState): Int {
@@ -510,7 +619,10 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
         }
     }
     private fun setEdgePose(edge: Int) {
+        petHolder.scaleX = if (edge == 1) -1f else 1f
         petImage.setImageResource(when (edge) { 0 -> R.drawable.pet_side_peek; 1 -> R.drawable.pet_side_peek; else -> R.drawable.pet_bottom })
+        val token = ++temporaryPoseToken
+        handler.postDelayed({ if (token == temporaryPoseToken) setPoseForState(currentState) }, 4200L)
     }
     private fun bubbleBackground() = GradientDrawable().apply {
         setColor(Color.WHITE)
@@ -545,9 +657,27 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
             MotionEvent.ACTION_MOVE -> {
                 val dx = (event.rawX - downRawX).toInt()
                 val dy = (event.rawY - downRawY).toInt()
-                if (abs(dx) > 12 || abs(dy) > 12) { moved = true; handler.removeCallbacks(longPressTask) }
-                params.x = startX - dx
-                params.y = startY + dy
+                if (abs(dx) > 12 || abs(dy) > 12) {
+                    if (!moved && statusPanel.visibility == VISIBLE) {
+                        val widthDelta = expandedWindowWidth() - collapsedWindowWidth()
+                        statusPanel.visibility = GONE
+                        params.width = collapsedWindowWidth()
+                        if (dockedEdge == 1) {
+                            startX += widthDelta
+                        } else if (dockedEdge == 2) {
+                            startX += widthDelta / 2
+                        }
+                    }
+                    moved = true
+                    handler.removeCallbacks(longPressTask)
+                }
+                val screenWidth = resources.displayMetrics.widthPixels
+                val screenHeight = resources.displayMetrics.heightPixels
+                val currentWidth = if (params.width > 0) params.width else collapsedWindowWidth()
+                val currentHeight = dp(42) + petSizePx + dp(12)
+                params.gravity = Gravity.TOP or Gravity.START
+                params.x = (startX + dx).coerceIn(0, (screenWidth - currentWidth).coerceAtLeast(0))
+                params.y = (startY + dy).coerceIn(0, (screenHeight - currentHeight).coerceAtLeast(0))
                 runCatching { manager.updateViewLayout(this, params) }
                 return true
             }
@@ -564,25 +694,47 @@ class PetOverlayView(context: Context, private val onTap: () -> Unit, private va
                 }
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> return true
+            MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longPressTask)
+                if (moved) {
+                    snapToNearestEdge(params, event.rawX, event.rawY, manager)
+                }
+                return true
+            }
         }
         return true
     }
 
     private fun snapToNearestEdge(params: WindowManager.LayoutParams, rawX: Float, rawY: Float, manager: WindowManager) {
-        val width = resources.displayMetrics.widthPixels
-        val height = resources.displayMetrics.heightPixels
-        val right = width - rawX
-        val bottom = height - rawY
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val right = screenWidth - rawX
+        val bottom = screenHeight - rawY
         val edge = if (bottom <= min(rawX, right)) 2 else if (rawX <= right) 0 else 1
+        dockedEdge = edge
+        applyDockAlignment()
+        val targetWidth = if (statusPanel.visibility == VISIBLE) expandedWindowWidth() else collapsedWindowWidth()
+        val petTopOffset = dp(42)
+        val maxY = (screenHeight - petTopOffset - petSizePx - dp(12)).coerceAtLeast(0)
+        params.gravity = Gravity.TOP or Gravity.START
+        params.width = targetWidth
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
         when (edge) {
-            0 -> { params.gravity = Gravity.TOP or Gravity.START; params.x = 0; params.y = (rawY - petSizePx / 2f).toInt().coerceIn(0, height - petSizePx) }
-            1 -> { params.gravity = Gravity.TOP or Gravity.END; params.x = 0; params.y = (rawY - petSizePx / 2f).toInt().coerceIn(0, height - petSizePx) }
-            else -> { params.gravity = Gravity.TOP or Gravity.START; params.x = ((width - params.width) / 2).coerceAtLeast(0); params.y = (height - petSizePx - 58).coerceAtLeast(0) }
+            0 -> {
+                params.x = 0
+                params.y = (rawY - petTopOffset - petSizePx / 2f).toInt().coerceIn(0, maxY)
+            }
+            1 -> {
+                params.x = (screenWidth - targetWidth).coerceAtLeast(0)
+                params.y = (rawY - petTopOffset - petSizePx / 2f).toInt().coerceIn(0, maxY)
+            }
+            else -> {
+                params.x = ((screenWidth - targetWidth) / 2).coerceAtLeast(0)
+                params.y = maxY
+            }
         }
         runCatching { manager.updateViewLayout(this, params) }
         setEdgePose(edge)
-        handler.postDelayed({ setPoseForState(currentState) }, 4200L)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = handleTouchEvent(event)

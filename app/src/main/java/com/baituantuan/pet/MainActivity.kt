@@ -38,10 +38,21 @@ import com.baituantuan.pet.game.CatchStarsScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    companion object { const val EXTRA_OPEN_PANEL = "open_pet_panel" }
+    companion object {
+        const val EXTRA_OPEN_PANEL = "open_pet_panel"
+        const val EXTRA_OPEN_GAME = "open_catch_stars_game"
+    }
     private val prefs by lazy { AppPreferences(applicationContext) }
     private var waitingForOverlayPermission = false
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { BaiTuantuanApp() } }
+    private var openGameTrigger by mutableIntStateOf(0)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
+            openGameTrigger += 1
+            intent.removeExtra(EXTRA_OPEN_GAME)
+        }
+        setContent { BaiTuantuanApp() }
+    }
     @Composable private fun BaiTuantuanApp() {
         var name by remember { mutableStateOf<String?>(null) }
         var nameInput by remember { mutableStateOf("") }
@@ -50,7 +61,13 @@ class MainActivity : ComponentActivity() {
         var schedule by remember { mutableStateOf(UserSchedule()) }
         var petState by remember { mutableStateOf(PetState()) }
         var showPanel by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) }
-        var showGame by remember { mutableStateOf(false) }
+        var showGame by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) }
+        LaunchedEffect(openGameTrigger) {
+            if (openGameTrigger > 0) {
+                petState = prefs.readPetState()
+                showGame = true
+            }
+        }
         val notificationPermissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) {
@@ -113,6 +130,12 @@ class MainActivity : ComponentActivity() {
             OutlinedButton(onClick = { stopService(Intent(this@MainActivity, PetOverlayService::class.java)); running = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("停止悬浮窗") }
                         }
                     }
+                    Button(
+                        onClick = { showGame = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C63C9))
+                    ) { Text("★  和团团玩：接住星星") }
                     Button(onClick = { showSettings = !showSettings }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
                     if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated); if (running) startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)) } }
                 }
@@ -121,7 +144,18 @@ class MainActivity : ComponentActivity() {
                 petState = petState.copy(fullness = (petState.fullness + 25).coerceAtMost(100), mood = (petState.mood + 4).coerceAtMost(100), energy = (petState.energy + 3).coerceAtMost(100), intimacy = (petState.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
                 lifecycleScope.launch { prefs.savePetState(petState) }
             }, onGame = { showPanel = false; showGame = true }, onDismiss = { showPanel = false })
-            if (showGame) CatchStarsScreen(onFinished = { delta -> petState = petState.copy(mood = (petState.mood + delta).coerceIn(0, 100), intimacy = (petState.intimacy + 1).coerceAtMost(100)); lifecycleScope.launch { prefs.savePetState(petState) }; showGame = false }, onDismiss = { showGame = false })
+            if (showGame) CatchStarsScreen(onFinished = { reward ->
+                lifecycleScope.launch {
+                    val latest = prefs.readPetState()
+                    val updated = latest.copy(
+                        mood = (latest.mood + reward.moodDelta).coerceIn(0, 100),
+                        intimacy = (latest.intimacy + reward.intimacyDelta).coerceIn(0, 100),
+                        lastInteractionAt = System.currentTimeMillis()
+                    )
+                    petState = updated
+                    prefs.savePetState(updated)
+                }
+            }, onDismiss = { showGame = false })
         } }
     }
 
@@ -131,7 +165,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) { setIntent(intent); recreate() } }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
+            openGameTrigger += 1
+            intent.removeExtra(EXTRA_OPEN_GAME)
+        } else if (intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) {
+            recreate()
+        }
+    }
     override fun onResume() {
         super.onResume()
         if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) {

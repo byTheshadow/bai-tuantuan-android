@@ -84,16 +84,28 @@ class PetOverlayService : Service() {
                     feedback.play("pat_head"); overlayView?.updateState(next); overlayView?.showPoseFor("pat_head"); overlayView?.showBubble(line?.text ?: "呼噜……摸摸头的感觉好安心呀")
                 }
             }
-        }, onSizeChanged = { percent -> scope.launch { prefs.savePetSizePercent(percent) } })
+        }, onSizeChanged = { percent -> scope.launch { prefs.savePetSizePercent(percent) } }, onPlayCatchStars = {
+            val gameIntent = Intent(this@PetOverlayService, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_GAME, true)
+            }
+            startActivity(gameIntent)
+        })
         scope.launch {
             val percent = prefs.readPetSizePercent()
             android.os.Handler(mainLooper).post { overlayView?.setPetSize(percent) }
         }
+        val screenWidth = resources.displayMetrics.widthPixels
+        val initialWidth = maxOf(220 + (20 * resources.displayMetrics.density).toInt(), (180 * resources.displayMetrics.density).toInt())
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            initialWidth, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 120 }
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            x = (screenWidth - initialWidth).coerceAtLeast(0)
+            y = 120
+        }
         runCatching { windowManager?.addView(overlayView, params) }
     }
 
@@ -115,12 +127,13 @@ class PetOverlayService : Service() {
                 if (prefs.readLastProactiveReminder() == key) return@launch
                 val state = prefs.readPetState()
                 val line = LocalSpeechEngine(this@PetOverlayService).choose(trigger, state, false) ?: return@launch
+                val nextState = applyChanges(state, line.stateChanges)
                 prefs.saveLastProactiveReminder(key)
-                prefs.savePetState(applyChanges(state, line.stateChanges))
+                prefs.savePetState(nextState)
                 android.os.Handler(mainLooper).post {
                     feedback.play("reminder")
                     overlayView?.bounce()
-                    overlayView?.updateState(state)
+                    overlayView?.updateState(nextState)
                     overlayView?.showPoseFor(if (trigger == "meal" || trigger == "breakfast") "eating" else if (trigger == "sleep") "sleepy" else "companion")
                     overlayView?.showBubble(line.text)
                 }
