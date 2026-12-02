@@ -27,6 +27,8 @@ import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserMood
+import com.baituantuan.pet.data.WeatherKind
+import com.baituantuan.pet.data.WeatherSnapshot
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -490,6 +492,7 @@ class PetOverlayView(
         addView(statusContent, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
     }
     private var currentState = PetState()
+    private var currentWeather = WeatherSnapshot()
     private var temporaryPoseToken = 0
     private val panelWidth = min(dp(304), (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtLeast(dp(260)))
     init {
@@ -754,6 +757,13 @@ class PetOverlayView(
             setPoseForState(state)
         }
     }
+    fun updateWeather(snapshot: WeatherSnapshot) {
+        currentWeather = snapshot
+        if (statusPanel.visibility == VISIBLE) bindStatus(currentState)
+        if (!isDraggingPet && (!isDockedPose || statusPanel.visibility == VISIBLE)) {
+            setPoseForState(currentState)
+        }
+    }
     fun setPetSize(percent: Int, notify: Boolean = false) {
         petSizePercent = percent.coerceIn(70, 135)
         petSizePx = (220 * petSizePercent / 100f).toInt()
@@ -801,9 +811,11 @@ class PetOverlayView(
     }
     private fun poseForState(state: PetState): Int {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val weatherPose = currentWeather.poseDrawableOrNull(hour)
         return when {
             state.energy < 30 || hour >= 23 || hour < 7 -> R.drawable.pet_sleepy
             state.fullness < 35 -> R.drawable.pet_eating
+            weatherPose != null -> weatherPose
             hour in 7..12 -> R.drawable.pet_school
             hour in 13..18 -> R.drawable.pet_coding
             state.mood >= 80 -> R.drawable.pet_happy
@@ -854,7 +866,15 @@ class PetOverlayView(
             if (strokeColor != null && strokeWidth > 0) setStroke(strokeWidth, strokeColor)
         }
     private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }
-    private fun activityFor(state: PetState) = when { state.energy < 30 -> "准备睡觉"; state.fullness < 30 -> "肚肚空空"; state.mood > 80 -> "轻松画画"; else -> "上学 / 写代码" }
+    private fun activityFor(state: PetState) = when {
+        state.energy < 30 -> "准备睡觉"
+        state.fullness < 30 -> "肚肚空空"
+        currentWeather.kind == WeatherKind.SUNNY -> "晴天吃冰棍"
+        currentWeather.kind == WeatherKind.RAINY -> "雨天躲雨"
+        currentWeather.kind == WeatherKind.SNOWY -> "雪地玩雪"
+        state.mood > 80 -> "轻松画画"
+        else -> "上学 / 写代码"
+    }
 
     private fun handleTouchEvent(event: MotionEvent): Boolean {
         val params = layoutParams as? WindowManager.LayoutParams ?: return true

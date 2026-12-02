@@ -40,6 +40,12 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val sleepTime = stringPreferencesKey("sleep_time")
         val lastProactiveReminder = stringPreferencesKey("last_proactive_reminder")
         val petSizePercent = intPreferencesKey("pet_size_percent")
+        val weatherCity = stringPreferencesKey("weather_city")
+        val weatherKind = stringPreferencesKey("weather_kind")
+        val weatherTemp = intPreferencesKey("weather_temp")
+        val weatherHasTemp = booleanPreferencesKey("weather_has_temp")
+        val weatherDesc = stringPreferencesKey("weather_desc")
+        val weatherFetchedAt = longPreferencesKey("weather_fetched_at")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -172,4 +178,37 @@ class AppPreferences(private val context: Context) : LocalStateStore {
 
     suspend fun readLastProactiveReminder(): String? = context.dataStore.data.first()[Keys.lastProactiveReminder]
     suspend fun saveLastProactiveReminder(key: String) { context.dataStore.edit { it[Keys.lastProactiveReminder] = key } }
+
+    suspend fun readWeatherCity(): String = context.dataStore.data.first()[Keys.weatherCity].orEmpty()
+    suspend fun saveWeatherCity(city: String) {
+        context.dataStore.edit { it[Keys.weatherCity] = city.trim() }
+    }
+
+    suspend fun readWeatherSnapshot(): WeatherSnapshot {
+        val p = context.dataStore.data.first()
+        val kind = p[Keys.weatherKind]?.let { runCatching { WeatherKind.valueOf(it) }.getOrNull() } ?: WeatherKind.NONE
+        val hasTemp = p[Keys.weatherHasTemp] ?: false
+        return WeatherSnapshot(
+            city = p[Keys.weatherCity].orEmpty(),
+            kind = kind,
+            temperatureC = if (hasTemp) p[Keys.weatherTemp] else null,
+            description = p[Keys.weatherDesc].orEmpty(),
+            fetchedAtMs = p[Keys.weatherFetchedAt] ?: 0L
+        )
+    }
+
+    suspend fun saveWeatherSnapshot(snapshot: WeatherSnapshot) {
+        context.dataStore.edit { p ->
+            p[Keys.weatherCity] = snapshot.city.trim()
+            p[Keys.weatherKind] = snapshot.kind.name
+            if (snapshot.temperatureC != null) {
+                p[Keys.weatherHasTemp] = true
+                p[Keys.weatherTemp] = snapshot.temperatureC
+            } else {
+                p[Keys.weatherHasTemp] = false
+            }
+            p[Keys.weatherDesc] = snapshot.description
+            p[Keys.weatherFetchedAt] = snapshot.fetchedAtMs
+        }
+    }
 }

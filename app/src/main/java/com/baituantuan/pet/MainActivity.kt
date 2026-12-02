@@ -47,14 +47,18 @@ import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserSchedule
+import com.baituantuan.pet.data.WeatherService
+import com.baituantuan.pet.data.WeatherSnapshot
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
 import com.baituantuan.pet.game.CatchStarsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.LightDayDialog
 import com.baituantuan.pet.ui.PetStatusPanel
 import com.baituantuan.pet.ui.SettingsScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val InkMain = Color(0xFF2E3A6B)
 private val InkSub = Color(0xFF6E7B9F)
@@ -106,6 +110,10 @@ class MainActivity : ComponentActivity() {
         var showLightDay by remember { mutableStateOf(false) }
         var lightDayStatus by remember { mutableStateOf<LightDayWeeklyStatus?>(null) }
         var remainingLightDays by remember { mutableIntStateOf(LightDayStore.MAX_PER_WEEK) }
+        var weatherSnapshot by remember { mutableStateOf(WeatherSnapshot()) }
+        var weatherCity by remember { mutableStateOf("") }
+        var weatherUpdating by remember { mutableStateOf(false) }
+        var weatherStatusNote by remember { mutableStateOf("") }
 
         // 主界面点击白团团的小互动
         var heroTapCount by remember { mutableIntStateOf(0) }
@@ -161,11 +169,27 @@ class MainActivity : ComponentActivity() {
             schedule = prefs.readSchedule()
             petState = prefs.readPetState()
             remainingLightDays = lightDayStore.readWeeklyStatus().remainingCount
+            val cachedWeather = prefs.readWeatherSnapshot()
+            weatherSnapshot = cachedWeather
+            weatherCity = cachedWeather.city
+            if (cachedWeather.isValid) {
+                weatherStatusNote = "当前：${cachedWeather.badgeText()}"
+            }
+            if (cachedWeather.city.isNotBlank() && !cachedWeather.isFresh()) {
+                withContext(Dispatchers.IO) { WeatherService.fetchByCity(cachedWeather.city) }.onSuccess { fresh ->
+                    prefs.saveWeatherSnapshot(fresh)
+                    weatherSnapshot = fresh
+                    weatherCity = fresh.city
+                    weatherStatusNote = "当前：${fresh.badgeText()}"
+                }
+            }
         }
 
-        val bubbleText = remember(name, heroTapCount) {
+        val bubbleText = remember(name, heroTapCount, weatherSnapshot) {
             if (heroTapCount > 0) {
                 heroLines[heroTapCount % heroLines.size]
+            } else if (weatherSnapshot.isValid && weatherSnapshot.gentleHint().isNotBlank()) {
+                weatherSnapshot.gentleHint()
             } else if (name.isNullOrBlank()) {
                 "团团在这里呢，等你来摸摸～"
             } else {
@@ -334,14 +358,37 @@ class MainActivity : ComponentActivity() {
                                 Text("✧", color = PinkMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 14.dp))
                                 Text("✦", color = VioletMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 36.dp, start = 18.dp))
 
+                                val heroPoseRes = if (heroHappy) {
+                                    R.drawable.pet_happy
+                                } else {
+                                    weatherSnapshot.poseDrawableOrNull() ?: R.drawable.pet_standing_default
+                                }
                                 Image(
-                                    painter = painterResource(if (heroHappy) R.drawable.pet_happy else R.drawable.pet_standing_default),
+                                    painter = painterResource(heroPoseRes),
                                     contentDescription = "白团团",
                                     modifier = Modifier
                                         .size(194.dp)
                                         .scale(heroScale),
                                     contentScale = ContentScale.Fit
                                 )
+                            }
+
+                            if (weatherSnapshot.isValid) {
+                                Surface(
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0xE8EAF5FF),
+                                    border = BorderStroke(1.dp, Color.White),
+                                    shadowElevation = 2.dp
+                                ) {
+                                    Text(
+                                        text = weatherSnapshot.badgeText(),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF3E78BE)
+                                    )
+                                }
                             }
 
                             // 轻量陪伴状态胶囊（点击查看完整状态面板）
@@ -697,7 +744,53 @@ class MainActivity : ComponentActivity() {
                                 AnimatedVisibility(visible = showSettings) {
                                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                                         HorizontalDivider(color = Color(0x248296C8), modifier = Modifier.padding(bottom = 12.dp))
-                                        SettingsScreen(schedule) { updated ->
+                                        SettingsScreen(
+                                            schedule = schedule,
+                                            weatherCity = weatherCity,
+                                            weatherSummary = weatherStatusNote,
+                                            weatherUpdating = weatherUpdating,
+                                            onSaveWeatherCity = { nextCity ->
+                                                if (nextCity.isBlank()) {
+                                                    lifecycleScope.launch {
+                                                        val empty = WeatherSnapshot()
+                                                        prefs.saveWeatherSnapshot(empty)
+                                                        weatherSnapshot = empty
+                                                        weatherCity = ""
+                                                        weatherStatusNote = "已关闭天气联动换图"
+                                                        if (running) {
+                                                            startForegroundService(
+                                                                Intent(this@MainActivity, PetOverlayService::class.java)
+                                                                    .setAction(PetOverlayService.ACTION_REFRESH_WEATHER)
+                                                            )
+                                                        }
+                                                    }
+                                                } else {
+                                                    weatherUpdating = true
+                                                    weatherStatusNote = "正在查询「$nextCity」的天气…"
+                                                    lifecycleScope.launch {
+                                                        val result = withContext(Dispatchers.IO) {
+                                                            WeatherService.fetchByCity(nextCity)
+                                                        }
+                                                        weatherUpdating = false
+                                                        result.onSuccess { fresh ->
+                                                            prefs.saveWeatherSnapshot(fresh)
+                                                            weatherSnapshot = fresh
+                                                            weatherCity = fresh.city
+                                                            weatherStatusNote = "已更新：${fresh.badgeText()}"
+                                                            feedback.play("success")
+                                                            if (running) {
+                                                                startForegroundService(
+                                                                    Intent(this@MainActivity, PetOverlayService::class.java)
+                                                                        .setAction(PetOverlayService.ACTION_REFRESH_WEATHER)
+                                                                )
+                                                            }
+                                                        }.onFailure { err ->
+                                                            weatherStatusNote = err.message ?: "暂时没查到天气，请检查网络或城市名"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        ) { updated ->
                                             schedule = updated
                                             showSettings = false
                                             lifecycleScope.launch {

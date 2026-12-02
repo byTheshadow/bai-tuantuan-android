@@ -26,13 +26,85 @@ private val SettingsPink = Color(0xFFF2729F)
 private val SettingsViolet = Color(0xFF7C73D6)
 
 @Composable
-fun SettingsScreen(schedule: UserSchedule, onSave: (UserSchedule) -> Unit) {
+fun SettingsScreen(
+    schedule: UserSchedule,
+    weatherCity: String = "",
+    weatherSummary: String = "",
+    weatherUpdating: Boolean = false,
+    onSaveWeatherCity: (String) -> Unit = {},
+    onSave: (UserSchedule) -> Unit
+) {
     var current by remember(schedule) { mutableStateOf(schedule) }
+    var cityInput by remember(weatherCity) { mutableStateOf(weatherCity) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 天气联动城市设置（方案 A：不申请定位权限）
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFEFF7FF),
+            border = BorderStroke(1.dp, Color(0x455AA6F2))
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "🌤  天气联动城市（免定位权限）",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = SettingsInk
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = cityInput,
+                        onValueChange = { cityInput = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("如：北京、上海、杭州", color = SettingsSub) },
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = SettingsInk,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = SettingsSky,
+                            unfocusedBorderColor = Color(0x405AA6F2),
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (weatherUpdating) Color(0xFFA8C6EC) else SettingsSky)
+                            .clickable(enabled = !weatherUpdating) { onSaveWeatherCity(cityInput.trim()) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (weatherUpdating) "查询中…" else "更新天气",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+                Text(
+                    text = weatherSummary.ifBlank { "填上你所在的城市，晴天/雨天/雪天团团会换对应装扮（留空关闭）" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SettingsSub
+                )
+            }
+        }
+
         ScheduleEditor("🌤  起床时间", current.wakeUpTime) { current = current.copy(wakeUpTime = it) }
         ScheduleEditor("🍚  午饭时间", current.lunchTime) { current = current.copy(lunchTime = it) }
         ScheduleEditor("🍱  晚饭开始", current.dinnerStart) { current = current.copy(dinnerStart = it) }

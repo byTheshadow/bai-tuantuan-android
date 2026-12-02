@@ -20,6 +20,8 @@ import com.baituantuan.pet.data.AppPreferences
 import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserMood
+import com.baituantuan.pet.data.WeatherService
+import com.baituantuan.pet.data.WeatherSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,6 +58,7 @@ class PetOverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_RESCHEDULE_REMINDERS) { checkProactiveReminder(); scheduleNextReminderCheck() }
+        if (intent?.action == ACTION_REFRESH_WEATHER) { syncWeatherForOverlay(forceRefresh = false) }
         return START_STICKY
     }
 
@@ -218,6 +221,7 @@ class PetOverlayService : Service() {
             val percent = prefs.readPetSizePercent()
             android.os.Handler(mainLooper).post { overlayView?.setPetSize(percent) }
         }
+        syncWeatherForOverlay(forceRefresh = false)
         val screenWidth = resources.displayMetrics.widthPixels
         val initialWidth = maxOf(220 + (20 * resources.displayMetrics.density).toInt(), (180 * resources.displayMetrics.density).toInt())
         val params = WindowManager.LayoutParams(
@@ -230,6 +234,19 @@ class PetOverlayService : Service() {
             y = 120
         }
         runCatching { windowManager?.addView(overlayView, params) }
+    }
+
+    private fun syncWeatherForOverlay(forceRefresh: Boolean) {
+        scope.launch {
+            val cached = prefs.readWeatherSnapshot()
+            android.os.Handler(mainLooper).post { overlayView?.updateWeather(cached) }
+            if (cached.city.isBlank()) return@launch
+            if (!forceRefresh && cached.isFresh()) return@launch
+            WeatherService.fetchByCity(cached.city).onSuccess { fresh ->
+                prefs.saveWeatherSnapshot(fresh)
+                android.os.Handler(mainLooper).post { overlayView?.updateWeather(fresh) }
+            }
+        }
     }
 
     private fun checkProactiveReminderAndScheduleNext() {
@@ -326,6 +343,7 @@ class PetOverlayService : Service() {
     companion object {
         @Volatile var isRunning: Boolean = false
         const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"
+        const val ACTION_REFRESH_WEATHER = "com.baituantuan.pet.REFRESH_WEATHER"
         private const val CHANNEL_ID = "pet_overlay"
         private const val NOTIFICATION_ID = 1001
         private const val POUT_WINDOW_MS = 4_000L
