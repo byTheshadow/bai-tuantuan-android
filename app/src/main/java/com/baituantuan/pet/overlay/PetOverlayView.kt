@@ -11,13 +11,14 @@ import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.Toast
 import android.widget.TextView
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.graphics.drawable.GradientDrawable
 import android.view.WindowManager
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.os.Handler
 import android.os.Looper
 import android.animation.ObjectAnimator
@@ -122,15 +123,19 @@ class PetOverlayView(
 
     private var downRawX = 0f
     private var downRawY = 0f
+    private var lastDragRawX = 0f
     private var startX = 0
     private var startY = 0
     private var moved = false
     private var longPressed = false
+    private var isDraggingPet = false
+    private var isDockedPose = false
     private var petSizePercent = 100
     private var petSizePx = 220
     private var dockedEdge = 1 // 0: 左边, 1: 右边, 2: 底边
     private var bubbleToken = 0
     private val defaultBubbleDurationMs = 3200L
+    private var snapAnimator: ValueAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTask = Runnable { if (!moved) { longPressed = true; onLongPress() } }
     private val petImage = ImageView(context).apply {
@@ -139,6 +144,8 @@ class PetOverlayView(
         contentDescription = "白团团"
     }
     private val petHolder = FrameLayout(context).apply {
+        clipChildren = false
+        clipToPadding = false
         addView(petImage, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
     private val speechBubble = TextView(context).apply {
@@ -466,6 +473,8 @@ class PetOverlayView(
     private val panelWidth = min(dp(304), (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtLeast(dp(260)))
     init {
         setBackgroundColor(Color.TRANSPARENT)
+        clipChildren = false
+        clipToPadding = false
         addView(petHolder, LayoutParams(petSizePx, petSizePx).apply {
             gravity = Gravity.TOP or Gravity.END
             topMargin = dp(42)
@@ -491,11 +500,14 @@ class PetOverlayView(
     }
 
     private fun startBreathing() {
-        ObjectAnimator.ofFloat(petImage, View.SCALE_X, 1f, 1.035f).apply {
-            duration = 1800; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
+        ObjectAnimator.ofFloat(petImage, View.SCALE_X, 1f, 1.032f).apply {
+            duration = 1900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
         }.start()
-        ObjectAnimator.ofFloat(petImage, View.SCALE_Y, 1f, 1.035f).apply {
-            duration = 1800; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
+        ObjectAnimator.ofFloat(petImage, View.SCALE_Y, 1f, 1.032f).apply {
+            duration = 1900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
+        }.start()
+        ObjectAnimator.ofFloat(petHolder, View.TRANSLATION_Y, 0f, -dpF(2.5f)).apply {
+            duration = 2200; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
         }.start()
     }
 
@@ -505,6 +517,9 @@ class PetOverlayView(
 
     fun squish() {
         petImage.animate().cancel()
+        petImage.rotation = 0f
+        petImage.pivotX = petSizePx / 2f
+        petImage.pivotY = petSizePx / 2f
         petImage.animate().translationY(-dpF(8f)).scaleX(1.13f).scaleY(0.86f).setDuration(120)
             .withEndAction {
                 petImage.animate().translationY(-dpF(4f)).scaleX(0.94f).scaleY(1.08f).setDuration(120)
@@ -566,7 +581,13 @@ class PetOverlayView(
 
     fun showStatus(state: PetState) {
         bindStatus(state)
+        petImage.animate().translationX(0f).setDuration(160L).start()
+        petHolder.scaleX = 1f
+        petImage.setImageResource(poseForState(state))
         statusPanel.visibility = VISIBLE
+        statusPanel.alpha = 0f
+        statusPanel.translationY = -dpF(10f)
+        statusPanel.animate().alpha(1f).translationY(0f).setDuration(200L).setInterpolator(DecelerateInterpolator()).start()
         syncWindowBounds(expanded = true)
         showBubble("被你摸到啦，团团会安静陪着你～")
     }
@@ -585,9 +606,14 @@ class PetOverlayView(
         foodDrawer.visibility = GONE
         statusPanel.visibility = GONE
         syncWindowBounds(expanded = false)
+        if (isDockedPose) {
+            setEdgePose(dockedEdge)
+        }
     }
     private fun collapsedWindowWidth() = max(petSizePx + dp(20), dp(180))
     private fun expandedWindowWidth() = panelWidth + dp(12)
+    private fun bottomSnapY(screenHeight: Int) = (screenHeight - dp(42) - petSizePx + (petSizePx * 0.08f).toInt()).coerceAtLeast(0)
+    private fun sidePeekOffsetPx() = -petSizePx * 0.24f
     private fun applyDockAlignment() {
         val horizontalGravity = when (dockedEdge) {
             0 -> Gravity.START
@@ -621,7 +647,7 @@ class PetOverlayView(
             val maxY = (screenHeight * 0.28f).toInt().coerceAtLeast(dp(24))
             if (params.y > maxY) params.y = maxY
         } else if (dockedEdge == 2) {
-            params.y = (screenHeight - dp(42) - petSizePx - dp(12)).coerceAtLeast(0)
+            params.y = bottomSnapY(screenHeight)
         }
         applyDockAlignment()
         runCatching { manager.updateViewLayout(this, params) }
@@ -631,18 +657,31 @@ class PetOverlayView(
         val token = ++bubbleToken
         speechBubble.animate().cancel()
         speechBubble.text = text
-        speechBubble.alpha = 1f
         speechBubble.visibility = VISIBLE
+        speechBubble.alpha = 0f
+        speechBubble.scaleX = 0.88f
+        speechBubble.scaleY = 0.88f
+        speechBubble.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(180L)
+            .setInterpolator(OvershootInterpolator(1.3f))
+            .start()
         if (durationMs > 0L) {
             handler.postDelayed({
                 if (token == bubbleToken) {
                     speechBubble.animate()
                         .alpha(0f)
-                        .setDuration(260L)
+                        .scaleX(0.92f)
+                        .scaleY(0.92f)
+                        .setDuration(240L)
                         .withEndAction {
                             if (token == bubbleToken) {
                                 speechBubble.visibility = GONE
                                 speechBubble.alpha = 1f
+                                speechBubble.scaleX = 1f
+                                speechBubble.scaleY = 1f
                             }
                         }
                         .start()
@@ -653,7 +692,9 @@ class PetOverlayView(
     fun updateState(state: PetState) {
         currentState = state
         if (statusPanel.visibility == VISIBLE) bindStatus(state)
-        setPoseForState(state)
+        if (!isDraggingPet && (!isDockedPose || statusPanel.visibility == VISIBLE)) {
+            setPoseForState(state)
+        }
     }
     fun setPetSize(percent: Int, notify: Boolean = false) {
         petSizePercent = percent.coerceIn(70, 135)
@@ -663,6 +704,9 @@ class PetOverlayView(
         statusContent.findViewWithTag<TextView>("size_value")?.text = "$petSizePercent%"
         if (notify) onSizeChanged(petSizePercent)
         syncWindowBounds(statusPanel.visibility == VISIBLE)
+        if (isDockedPose && statusPanel.visibility != VISIBLE && dockedEdge in 0..1) {
+            petImage.translationX = sidePeekOffsetPx()
+        }
         requestLayout()
     }
     fun showPoseFor(action: String, durationMs: Long = 4200L) {
@@ -676,12 +720,24 @@ class PetOverlayView(
             else -> R.drawable.pet_companion
         }
         petHolder.scaleX = 1f
+        petImage.animate().translationX(0f).setDuration(140L).start()
         petImage.setImageResource(pose)
         val token = ++temporaryPoseToken
-        if (durationMs > 0) handler.postDelayed({ if (token == temporaryPoseToken) setPoseForState(currentState) }, durationMs)
+        if (durationMs > 0) {
+            handler.postDelayed({
+                if (token == temporaryPoseToken && !isDraggingPet) {
+                    if (isDockedPose && statusPanel.visibility != VISIBLE) {
+                        setEdgePose(dockedEdge)
+                    } else {
+                        setPoseForState(currentState)
+                    }
+                }
+            }, durationMs)
+        }
     }
     private fun setPoseForState(state: PetState) {
         petHolder.scaleX = 1f
+        petImage.translationX = 0f
         petImage.setImageResource(poseForState(state))
     }
     private fun poseForState(state: PetState): Int {
@@ -696,10 +752,34 @@ class PetOverlayView(
         }
     }
     private fun setEdgePose(edge: Int) {
-        petHolder.scaleX = if (edge == 1) -1f else 1f
-        petImage.setImageResource(when (edge) { 0 -> R.drawable.pet_side_peek; 1 -> R.drawable.pet_side_peek; else -> R.drawable.pet_bottom })
-        val token = ++temporaryPoseToken
-        handler.postDelayed({ if (token == temporaryPoseToken) setPoseForState(currentState) }, 4200L)
+        isDockedPose = true
+        ++temporaryPoseToken
+        petImage.rotation = 0f
+        petImage.pivotX = petSizePx / 2f
+        petImage.pivotY = petSizePx / 2f
+        if (edge == 0 || edge == 1) {
+            petHolder.scaleX = if (edge == 1) -1f else 1f
+            petImage.setImageResource(R.drawable.pet_side_peek)
+            val targetOffset = sidePeekOffsetPx()
+            petImage.translationX = targetOffset - petSizePx * 0.12f
+            petImage.animate()
+                .translationX(targetOffset)
+                .setDuration(240L)
+                .setInterpolator(OvershootInterpolator(1.2f))
+                .start()
+        } else {
+            petHolder.scaleX = 1f
+            petImage.translationX = 0f
+            petImage.setImageResource(R.drawable.pet_screen)
+            petImage.scaleX = 1.09f
+            petImage.scaleY = 0.90f
+            petImage.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(240L)
+                .setInterpolator(OvershootInterpolator(1.3f))
+                .start()
+        }
     }
     private fun bubbleBackground() = GradientDrawable().apply {
         setColor(Color.WHITE)
@@ -722,8 +802,10 @@ class PetOverlayView(
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                snapAnimator?.cancel()
                 downRawX = event.rawX
                 downRawY = event.rawY
+                lastDragRawX = event.rawX
                 startX = params.x
                 startY = params.y
                 moved = false
@@ -746,13 +828,30 @@ class PetOverlayView(
                             startX += widthDelta / 2
                         }
                     }
+                    if (!isDraggingPet) {
+                        isDraggingPet = true
+                        isDockedPose = false
+                        ++temporaryPoseToken
+                        petImage.animate().cancel()
+                        petHolder.scaleX = 1f
+                        petImage.translationX = 0f
+                        petImage.pivotX = petSizePx * 0.45f
+                        petImage.pivotY = petSizePx * 0.12f
+                        petImage.setImageResource(R.drawable.pet_picked_up)
+                    }
                     moved = true
                     handler.removeCallbacks(longPressTask)
                 }
+                if (isDraggingPet) {
+                    val vx = event.rawX - lastDragRawX
+                    val targetAngle = (-vx * 0.75f).coerceIn(-16f, 16f)
+                    petImage.rotation = petImage.rotation * 0.68f + targetAngle * 0.32f
+                }
+                lastDragRawX = event.rawX
                 val screenWidth = resources.displayMetrics.widthPixels
                 val screenHeight = resources.displayMetrics.heightPixels
                 val currentWidth = if (params.width > 0) params.width else collapsedWindowWidth()
-                val currentHeight = dp(42) + petSizePx + dp(12)
+                val currentHeight = dp(42) + petSizePx
                 params.gravity = Gravity.TOP or Gravity.START
                 params.x = (startX + dx).coerceIn(0, (screenWidth - currentWidth).coerceAtLeast(0))
                 params.y = (startY + dy).coerceIn(0, (screenHeight - currentHeight).coerceAtLeast(0))
@@ -761,19 +860,24 @@ class PetOverlayView(
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressTask)
+                isDraggingPet = false
                 if (!moved && !longPressed) {
+                    petImage.rotation = 0f
                     bounce()
                     performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     Toast.makeText(context, "团团收到啦", Toast.LENGTH_SHORT).show()
                     onTap()
                     performClick()
                 } else if (moved) {
+                    petImage.animate().rotation(0f).setDuration(220L).setInterpolator(OvershootInterpolator(1.4f)).start()
                     snapToNearestEdge(params, event.rawX, event.rawY, manager)
                 }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 handler.removeCallbacks(longPressTask)
+                isDraggingPet = false
+                petImage.animate().rotation(0f).setDuration(220L).setInterpolator(OvershootInterpolator(1.4f)).start()
                 if (moved) {
                     snapToNearestEdge(params, event.rawX, event.rawY, manager)
                 }
@@ -784,6 +888,7 @@ class PetOverlayView(
     }
 
     private fun snapToNearestEdge(params: WindowManager.LayoutParams, rawX: Float, rawY: Float, manager: WindowManager) {
+        snapAnimator?.cancel()
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
         val right = screenWidth - rawX
@@ -793,26 +898,52 @@ class PetOverlayView(
         applyDockAlignment()
         val targetWidth = if (statusPanel.visibility == VISIBLE) expandedWindowWidth() else collapsedWindowWidth()
         val petTopOffset = dp(42)
-        val maxY = (screenHeight - petTopOffset - petSizePx - dp(12)).coerceAtLeast(0)
+        val sideMaxY = (screenHeight - petTopOffset - petSizePx).coerceAtLeast(0)
         params.gravity = Gravity.TOP or Gravity.START
         params.width = targetWidth
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
+
+        val fromX = params.x
+        val fromY = params.y
+        val targetX: Int
+        val targetY: Int
         when (edge) {
             0 -> {
-                params.x = 0
-                params.y = (rawY - petTopOffset - petSizePx / 2f).toInt().coerceIn(0, maxY)
+                targetX = 0
+                targetY = (rawY - petTopOffset - petSizePx / 2f).toInt().coerceIn(0, sideMaxY)
             }
             1 -> {
-                params.x = (screenWidth - targetWidth).coerceAtLeast(0)
-                params.y = (rawY - petTopOffset - petSizePx / 2f).toInt().coerceIn(0, maxY)
+                targetX = (screenWidth - targetWidth).coerceAtLeast(0)
+                targetY = (rawY - petTopOffset - petSizePx / 2f).toInt().coerceIn(0, sideMaxY)
             }
             else -> {
-                params.x = ((screenWidth - targetWidth) / 2).coerceAtLeast(0)
-                params.y = maxY
+                targetX = ((screenWidth - targetWidth) / 2).coerceAtLeast(0)
+                targetY = bottomSnapY(screenHeight)
             }
         }
-        runCatching { manager.updateViewLayout(this, params) }
-        setEdgePose(edge)
+
+        snapAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 240L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val frac = anim.animatedValue as Float
+                params.x = (fromX + (targetX - fromX) * frac).toInt()
+                params.y = (fromY + (targetY - fromY) * frac).toInt()
+                runCatching { manager.updateViewLayout(this@PetOverlayView, params) }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!cancelled && !isDraggingPet) {
+                        setEdgePose(edge)
+                    }
+                }
+            })
+            start()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = handleTouchEvent(event)

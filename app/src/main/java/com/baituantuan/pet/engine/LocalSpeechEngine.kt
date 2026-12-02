@@ -58,11 +58,25 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
         return chosen
     }
 
+    private fun isCategoryAllowedNow(category: String, trigger: String, hour: Int): Boolean {
+        return when (category) {
+            "morning", "breakfast" -> trigger == category || hour in 6..10
+            "noon_emotion" -> hour in 11..14
+            "daytime" -> hour in 7..17
+            "evening" -> hour in 17..21
+            "sleepy" -> trigger == "sleep" || trigger == "user_mood_tired" || hour >= 22 || hour <= 5
+            "late_night", "late_night_care" -> trigger == "sleep" || hour >= 22 || hour <= 5
+            else -> true
+        }
+    }
+
     private fun matchesTrigger(item: JSONObject, trigger: String): Boolean {
         val category = item.optString("category")
         val text = item.optString("text")
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (!isCategoryAllowedNow(category, trigger, hour)) return false
         return when (trigger) {
-            "tap" -> category in setOf("tap", "daytime", "evening", "welcome", "return", "kaomoji")
+            "tap" -> category in setOf("tap", "daytime", "evening", "morning", "late_night", "welcome", "return", "kaomoji")
             "long_press", "pat_head" -> category in setOf("hold", "intimacy", "return", "kaomoji")
             "feed" -> category in setOf("feeding", "meal_care")
             "game" -> category == "game"
@@ -70,9 +84,9 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
             "breakfast" -> category == "breakfast"
             "meal" -> category == "meal_care"
             "sleep" -> category in setOf("sleepy", "late_night", "late_night_care")
-            "user_mood_good" -> category in setOf("daytime", "return", "tap", "evening") &&
+            "user_mood_good" -> category in setOf("daytime", "return", "tap", "evening", "morning") &&
                 !text.contains("卡住了") && !text.contains("有点累") && !text.contains("一点点累")
-            "user_mood_okay" -> category in setOf("noon_emotion", "daily_mood", "evening", "daytime")
+            "user_mood_okay" -> category in setOf("noon_emotion", "daily_mood", "evening", "daytime", "return", "tap")
             "user_mood_tired" -> category in setOf("noon_emotion", "evening", "sleepy", "low_mood_care", "late_night_care")
             "user_mood_low", "user_mood_sad" -> category in setOf("low_mood_care", "emotional_suppression")
             else -> false
