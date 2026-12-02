@@ -29,11 +29,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.LightDayStore
+import com.baituantuan.pet.data.LightDayWeeklyStatus
 import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserSchedule
 import com.baituantuan.pet.overlay.PetOverlayService
+import com.baituantuan.pet.ui.LightDayDialog
 import com.baituantuan.pet.ui.SettingsScreen
 import com.baituantuan.pet.ui.PetStatusPanel
 import com.baituantuan.pet.game.CatchStarsScreen
@@ -43,15 +46,22 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_PANEL = "open_pet_panel"
         const val EXTRA_OPEN_GAME = "open_catch_stars_game"
+        const val EXTRA_OPEN_LIGHT_DAY = "open_light_day"
     }
     private val prefs by lazy { AppPreferences(applicationContext) }
+    private val lightDayStore by lazy { LightDayStore(applicationContext) }
     private var waitingForOverlayPermission = false
     private var openGameTrigger by mutableIntStateOf(0)
+    private var openLightDayTrigger by mutableIntStateOf(0)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
             openGameTrigger += 1
             intent.removeExtra(EXTRA_OPEN_GAME)
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_LIGHT_DAY, false)) {
+            openLightDayTrigger += 1
+            intent.removeExtra(EXTRA_OPEN_LIGHT_DAY)
         }
         setContent { BaiTuantuanApp() }
     }
@@ -64,10 +74,19 @@ class MainActivity : ComponentActivity() {
         var petState by remember { mutableStateOf(PetState()) }
         var showPanel by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) }
         var showGame by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) }
+        var showLightDay by remember { mutableStateOf(false) }
+        var lightDayStatus by remember { mutableStateOf<LightDayWeeklyStatus?>(null) }
         LaunchedEffect(openGameTrigger) {
             if (openGameTrigger > 0) {
                 petState = prefs.readPetState()
                 showGame = true
+            }
+        }
+        LaunchedEffect(openLightDayTrigger) {
+            if (openLightDayTrigger > 0) {
+                petState = prefs.readPetState()
+                lightDayStatus = lightDayStore.readWeeklyStatus()
+                showLightDay = true
             }
         }
         val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -138,6 +157,17 @@ class MainActivity : ComponentActivity() {
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6C63C9))
                     ) { Text("★  和团团玩：接住星星") }
+                    Button(
+                        onClick = {
+                            lifecycleScope.launch {
+                                lightDayStatus = lightDayStore.readWeeklyStatus()
+                                showLightDay = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5AA6F2))
+                    ) { Text("☁  查看今天的轻松日") }
                     Button(onClick = { showSettings = !showSettings }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text(if (showSettings) "收起团团的小设置" else "打开团团的小设置") }
                     if (showSettings) SettingsScreen(schedule) { updated -> schedule = updated; lifecycleScope.launch { prefs.saveSchedule(updated); if (running) startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)) } }
                 }
@@ -160,6 +190,27 @@ class MainActivity : ComponentActivity() {
                     petState = prefs.savePetStateWithIntimacyGain(updatedBase, reward.intimacyDelta)
                 }
             }, onDismiss = { showGame = false })
+            val currentLightDay = lightDayStatus
+            if (showLightDay && currentLightDay != null) {
+                LightDayDialog(
+                    status = currentLightDay,
+                    userName = name,
+                    onComplete = { _, choice ->
+                        lifecycleScope.launch {
+                            lightDayStore.markShown()
+                            val latest = prefs.readPetState()
+                            val updatedBase = latest.copy(
+                                mood = (latest.mood + choice.moodBonus).coerceIn(PetStateEngine.MIN_MOOD, 100),
+                                energy = (latest.energy + choice.energyBonus).coerceIn(PetStateEngine.MIN_ENERGY, 100),
+                                lonely = (latest.lonely - choice.lonelyReduce).coerceAtLeast(0),
+                                lastInteractionAt = System.currentTimeMillis()
+                            )
+                            petState = prefs.savePetStateWithIntimacyGain(updatedBase, choice.intimacyGain)
+                        }
+                    },
+                    onDismiss = { showLightDay = false }
+                )
+            }
         } }
     }
 
@@ -175,6 +226,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
             openGameTrigger += 1
             intent.removeExtra(EXTRA_OPEN_GAME)
+        } else if (intent.getBooleanExtra(EXTRA_OPEN_LIGHT_DAY, false)) {
+            openLightDayTrigger += 1
+            intent.removeExtra(EXTRA_OPEN_LIGHT_DAY)
         } else if (intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) {
             recreate()
         }

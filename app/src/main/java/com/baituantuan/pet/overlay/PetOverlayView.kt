@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.ImageView
 import android.widget.FrameLayout
-import android.widget.Toast
 import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -115,7 +114,8 @@ class PetOverlayView(
     private val onPatHead: () -> Unit,
     private val onSizeChanged: (Int) -> Unit,
     private val onPlayCatchStars: () -> Unit = {},
-    private val onFeedFood: (PetFood) -> Unit = {}
+    private val onFeedFood: (PetFood) -> Unit = {},
+    private val onOpenLightDay: () -> Unit = {}
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
@@ -136,6 +136,8 @@ class PetOverlayView(
     private var bubbleToken = 0
     private val defaultBubbleDurationMs = 3200L
     private var snapAnimator: ValueAnimator? = null
+    private var poutRotAnimator: ObjectAnimator? = null
+    private var poutShiftAnimator: ObjectAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTask = Runnable { if (!moved) { longPressed = true; onLongPress() } }
     private val petImage = ImageView(context).apply {
@@ -460,6 +462,25 @@ class PetOverlayView(
                 onPlayCatchStars()
             }
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
+
+        // 7. 随机轻松日入口按钮（仅由用户主动点击，每周最多 2 次）
+        addView(TextView(context).apply {
+            text = "☁  今天的轻松日"
+            setTextColor(Color.rgb(66, 128, 204))
+            textSize = 13.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            includeFontPadding = false
+            minHeight = dp(38)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(Color.rgb(235, 247, 255), dpF(16f), Color.rgb(190, 222, 248), dp(1))
+            setOnClickListener {
+                hideStatus()
+                onOpenLightDay()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
     }
     private val statusPanel = BoundedScrollView(context).apply {
         isVerticalScrollBarEnabled = false
@@ -516,6 +537,7 @@ class PetOverlayView(
     }
 
     fun squish() {
+        calmDownFromAngry()
         petImage.animate().cancel()
         petImage.rotation = 0f
         petImage.pivotX = petSizePx / 2f
@@ -527,6 +549,42 @@ class PetOverlayView(
                         petImage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(140).start()
                     }.start()
             }.start()
+    }
+
+    fun showAngryPout(message: String, durationMs: Long = 7500L) {
+        showPoseFor("angry", durationMs)
+        poutShake()
+        showBubble(message, durationMs.coerceAtMost(4800L))
+    }
+
+    fun poutShake() {
+        poutRotAnimator?.cancel()
+        poutShiftAnimator?.cancel()
+        petImage.animate().cancel()
+        petImage.pivotX = petSizePx / 2f
+        petImage.pivotY = petSizePx * 0.72f
+        poutRotAnimator = ObjectAnimator.ofFloat(petImage, View.ROTATION, 0f, -8f, 8f, -6f, 6f, -3f, 0f).apply {
+            duration = 460L
+            start()
+        }
+        val d = dpF(5f)
+        poutShiftAnimator = ObjectAnimator.ofFloat(petImage, View.TRANSLATION_X, 0f, -d, d, -d * 0.7f, d * 0.7f, 0f).apply {
+            duration = 460L
+            start()
+        }
+        petImage.animate().scaleX(1.07f).scaleY(0.94f).setDuration(110L)
+            .withEndAction {
+                petImage.animate().scaleX(1f).scaleY(1f).setDuration(180L).start()
+            }.start()
+    }
+
+    fun calmDownFromAngry() {
+        poutRotAnimator?.cancel()
+        poutShiftAnimator?.cancel()
+        petImage.rotation = 0f
+        if (!isDockedPose || statusPanel.visibility == VISIBLE) {
+            petImage.translationX = 0f
+        }
     }
 
     private fun spawnFloatingHearts(symbol: String) {
@@ -712,6 +770,7 @@ class PetOverlayView(
     fun showPoseFor(action: String, durationMs: Long = 4200L) {
         val pose = when (action) {
             "tap", "pat_head", "happy" -> R.drawable.pet_happy
+            "angry" -> R.drawable.pet_angry
             "school" -> R.drawable.pet_school
             "coding" -> R.drawable.pet_coding
             "eating" -> R.drawable.pet_eating
@@ -863,9 +922,7 @@ class PetOverlayView(
                 isDraggingPet = false
                 if (!moved && !longPressed) {
                     petImage.rotation = 0f
-                    bounce()
                     performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                    Toast.makeText(context, "团团收到啦", Toast.LENGTH_SHORT).show()
                     onTap()
                     performClick()
                 } else if (moved) {

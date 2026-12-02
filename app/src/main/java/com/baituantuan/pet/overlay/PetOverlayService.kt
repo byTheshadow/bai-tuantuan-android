@@ -32,6 +32,20 @@ class PetOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val feedback = AndroidFeedbackPlayer()
     private val reminderCheck = Runnable { checkProactiveReminderAndScheduleNext() }
+    private val recentTapTimes = ArrayDeque<Long>()
+    private var angryUntilMs = 0L
+    private var tapGeneration = 0L
+    private var poutLineIndex = 0
+    private val poutLines = listOf(
+        "哼！一直戳团团的脸，都要被戳圆啦 (｡•̀︿•́｡)",
+        "别、别戳这么快啦！再戳团团要鼓起腮帮子了哦～",
+        "哎呀好痒呀！哼，要摸摸头或者投喂才原谅你～",
+        "唔……戳太快团团都要晕乎乎啦，先气鼓鼓一小会儿！"
+    )
+    private val stillPoutLines = listOf(
+        "还在气鼓鼓呢……摸摸头就能哄好我啦～",
+        "哼哼，先不理你三秒钟！除非给团团摸摸头～"
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -50,6 +64,43 @@ class PetOverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val speech = LocalSpeechEngine(this)
         overlayView = PetOverlayView(this, onTap = {
+            val now = System.currentTimeMillis()
+            if (now < angryUntilMs) {
+                tapGeneration += 1
+                angryUntilMs = maxOf(angryUntilMs, now + 2500L)
+                val stillLine = stillPoutLines[poutLineIndex % stillPoutLines.size]
+                poutLineIndex += 1
+                feedback.play("pout")
+                overlayView?.showAngryPout(stillLine, (angryUntilMs - now).coerceIn(2500L, 6000L))
+                return@PetOverlayView
+            }
+            while (recentTapTimes.isNotEmpty() && now - recentTapTimes.first() > POUT_WINDOW_MS) {
+                recentTapTimes.removeFirst()
+            }
+            recentTapTimes.addLast(now)
+            if (recentTapTimes.size >= POUT_TAP_THRESHOLD) {
+                recentTapTimes.clear()
+                tapGeneration += 1
+                angryUntilMs = now + POUT_DURATION_MS
+                val poutText = poutLines[poutLineIndex % poutLines.size]
+                poutLineIndex += 1
+                feedback.play("pout")
+                overlayView?.showAngryPout(poutText, POUT_DURATION_MS)
+                scope.launch {
+                    val state = prefs.readPetState()
+                    val next = state.copy(
+                        mood = (state.mood - 1).coerceAtLeast(PetStateEngine.MIN_MOOD),
+                        lastInteractionAt = now
+                    )
+                    prefs.savePetState(next)
+                    android.os.Handler(mainLooper).post {
+                        overlayView?.updateState(next)
+                    }
+                }
+                return@PetOverlayView
+            }
+            val myGen = ++tapGeneration
+            overlayView?.bounce()
             scope.launch {
                 val state = prefs.readPetState()
                 val line = speech.choose("tap", state, true)
@@ -57,13 +108,17 @@ class PetOverlayService : Service() {
                     state.copy(
                         mood = (state.mood + 2).coerceAtMost(100),
                         lonely = (state.lonely - 5).coerceAtLeast(0),
-                        lastInteractionAt = System.currentTimeMillis()
+                        lastInteractionAt = now
                     ),
                     line?.stateChanges.orEmpty()
                 )
                 val next = prefs.savePetStateWithIntimacyGain(baseNext, 1 + (line?.stateChanges?.get("intimacy") ?: 0))
                 android.os.Handler(mainLooper).post {
-                    feedback.play("tap"); overlayView?.updateState(next); overlayView?.showPoseFor("tap"); line?.let { overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() }
+                    if (myGen != tapGeneration || System.currentTimeMillis() < angryUntilMs) return@post
+                    feedback.play("tap")
+                    overlayView?.updateState(next)
+                    overlayView?.showPoseFor("tap")
+                    line?.let { overlayView?.showBubble(it.text) }
                 }
             }
         }, onLongPress = {
@@ -93,17 +148,32 @@ class PetOverlayService : Service() {
                 }
             }
         }, onPatHead = {
+            tapGeneration += 1
+            val wasAngry = System.currentTimeMillis() < angryUntilMs
+            if (wasAngry) {
+                angryUntilMs = 0L
+                recentTapTimes.clear()
+            }
             scope.launch {
                 val state = prefs.readPetState()
                 val line = speech.choose("pat_head", state, true)
                 val baseNext = state.copy(
-                    mood = (state.mood + 4).coerceAtMost(100),
+                    mood = (state.mood + if (wasAngry) 6 else 4).coerceAtMost(100),
                     lonely = (state.lonely - 12).coerceAtLeast(0),
                     lastInteractionAt = System.currentTimeMillis()
                 )
                 val next = prefs.savePetStateWithIntimacyGain(baseNext, 2)
+                val bubbleText = if (wasAngry) {
+                    "哼……好吧，摸摸头这么舒服，那团团就原谅你啦～"
+                } else {
+                    line?.text ?: "呼噜……摸摸头的感觉好安心呀"
+                }
                 android.os.Handler(mainLooper).post {
-                    feedback.play("pat_head"); overlayView?.updateState(next); overlayView?.showPoseFor("pat_head"); overlayView?.showBubble(line?.text ?: "呼噜……摸摸头的感觉好安心呀")
+                    feedback.play("pat_head")
+                    overlayView?.calmDownFromAngry()
+                    overlayView?.updateState(next)
+                    overlayView?.showPoseFor("pat_head")
+                    overlayView?.showBubble(bubbleText)
                 }
             }
         }, onSizeChanged = { percent -> scope.launch { prefs.savePetSizePercent(percent) } }, onPlayCatchStars = {
@@ -113,18 +183,36 @@ class PetOverlayService : Service() {
             }
             startActivity(gameIntent)
         }, onFeedFood = { food ->
+            tapGeneration += 1
+            val wasAngry = System.currentTimeMillis() < angryUntilMs
+            if (wasAngry) {
+                angryUntilMs = 0L
+                recentTapTimes.clear()
+            }
             scope.launch {
                 val state = prefs.readPetState()
                 val outcome = PetStateEngine.applyFeed(state, food)
                 val next = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
                 val feedLine = if (!outcome.alreadyFull && (0..2).random() == 0) speech.choose("feed", next, true)?.text else null
+                val bubbleText = if (wasAngry) {
+                    "唔，看在你给团团${food.label.substringAfter(' ')}的份上，不生气啦！"
+                } else {
+                    feedLine ?: outcome.message
+                }
                 android.os.Handler(mainLooper).post {
                     feedback.play("pat_head")
+                    overlayView?.calmDownFromAngry()
                     overlayView?.updateState(next)
                     overlayView?.showPoseFor(food.poseAction)
-                    overlayView?.showBubble(feedLine ?: outcome.message)
+                    overlayView?.showBubble(bubbleText)
                 }
             }
+        }, onOpenLightDay = {
+            val lightDayIntent = Intent(this@PetOverlayService, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_LIGHT_DAY, true)
+            }
+            startActivity(lightDayIntent)
         })
         scope.launch {
             val percent = prefs.readPetSizePercent()
@@ -235,5 +323,12 @@ class PetOverlayService : Service() {
         .setOngoing(true).build()
 
     private fun createChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.overlay_channel_name), NotificationManager.IMPORTANCE_LOW).apply { description = getString(R.string.overlay_channel_description) }) }
-    companion object { const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"; private const val CHANNEL_ID = "pet_overlay"; private const val NOTIFICATION_ID = 1001 }
+    companion object {
+        const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"
+        private const val CHANNEL_ID = "pet_overlay"
+        private const val NOTIFICATION_ID = 1001
+        private const val POUT_WINDOW_MS = 4_000L
+        private const val POUT_TAP_THRESHOLD = 5
+        private const val POUT_DURATION_MS = 7_500L
+    }
 }
