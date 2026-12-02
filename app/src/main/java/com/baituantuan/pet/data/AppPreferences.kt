@@ -1,18 +1,18 @@
 package com.baituantuan.pet.data
 
 import android.content.Context
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
-import kotlin.math.floor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private const val LONELINESS_DECAY_INTERVAL_MS = 6 * 60 * 60 * 1000L
-private const val LONELINESS_DECAY_AMOUNT = 3
-private const val MOOD_DECAY_PER_INTERVAL = 1
+private const val HOUR_MS = 60L * 60L * 1000L
 
 private val Context.dataStore by preferencesDataStore("bai_tuantuan_preferences")
 
@@ -23,10 +23,14 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val energy = intPreferencesKey("pet_energy")
         val lonely = intPreferencesKey("pet_lonely")
         val intimacy = intPreferencesKey("pet_intimacy")
+        val intimacyDate = stringPreferencesKey("intimacy_date")
+        val intimacyTodayGained = intPreferencesKey("intimacy_today_gained")
         val userMood = stringPreferencesKey("user_mood")
         val fullness = intPreferencesKey("pet_fullness")
+        val selfMealsDate = stringPreferencesKey("self_meals_date")
+        val selfMealsDone = stringPreferencesKey("self_meals_done")
         val lastInteraction = longPreferencesKey("last_interaction_at")
-        val lastLonelinessDecay = longPreferencesKey("last_loneliness_decay_at")
+        val lastSimulatedAt = longPreferencesKey("last_loneliness_decay_at")
         val wakeUpTime = stringPreferencesKey("wake_up_time")
         val breakfastEnabled = booleanPreferencesKey("breakfast_enabled")
         val breakfastTime = stringPreferencesKey("breakfast_time")
@@ -38,40 +42,102 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val petSizePercent = intPreferencesKey("pet_size_percent")
     }
 
+    private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
+
     override suspend fun readPetState(): PetState {
         val p = context.dataStore.data.first()
-        val raw = PetState(
-            mood = p[Keys.mood] ?: 72, energy = p[Keys.energy] ?: 68,
-            lonely = p[Keys.lonely] ?: 10, intimacy = p[Keys.intimacy] ?: 0,
-            userMood = p[Keys.userMood]?.let { runCatching { UserMood.valueOf(it) }.getOrNull() } ?: UserMood.UNKNOWN,
-            fullness = p[Keys.fullness] ?: 70, lastInteractionAt = p[Keys.lastInteraction]
-        )
-        val interactionAt = raw.lastInteractionAt ?: return raw
         val now = System.currentTimeMillis()
-        val decayCursor = (p[Keys.lastLonelinessDecay] ?: interactionAt).coerceAtLeast(interactionAt)
-        val intervals = floor((now - decayCursor).coerceAtLeast(0L).toDouble() / LONELINESS_DECAY_INTERVAL_MS).toInt()
-        if (intervals <= 0) return raw
-        val next = raw.copy(
-            lonely = (raw.lonely + intervals * LONELINESS_DECAY_AMOUNT).coerceAtMost(100),
-            mood = (raw.mood - intervals * MOOD_DECAY_PER_INTERVAL).coerceAtLeast(0)
+        val today = todayKey(now)
+        val raw = PetState(
+            mood = (p[Keys.mood] ?: 72).coerceIn(PetStateEngine.MIN_MOOD, 100),
+            energy = (p[Keys.energy] ?: 68).coerceIn(PetStateEngine.MIN_ENERGY, 100),
+            lonely = (p[Keys.lonely] ?: 10).coerceIn(0, PetStateEngine.MAX_LONELY),
+            intimacy = (p[Keys.intimacy] ?: 0).coerceIn(0, 100),
+            userMood = p[Keys.userMood]?.let { runCatching { UserMood.valueOf(it) }.getOrNull() } ?: UserMood.UNKNOWN,
+            fullness = (p[Keys.fullness] ?: 70).coerceIn(PetStateEngine.MIN_FULLNESS, 100),
+            lastInteractionAt = p[Keys.lastInteraction]
         )
+        val cursor = p[Keys.lastSimulatedAt] ?: raw.lastInteractionAt
+        if (cursor == null) {
+            context.dataStore.edit { it[Keys.lastSimulatedAt] = now }
+            return raw
+        }
+        val elapsedHours = ((now - cursor) / HOUR_MS).toInt()
+        if (elapsedHours <= 0) return raw
+
+        val eatenToday = if (p[Keys.selfMealsDate] == today) {
+            p[Keys.selfMealsDone].orEmpty().split(",").filter { it.isNotBlank() }.toSet()
+        } else {
+            emptySet()
+        }
+        val (next, nextMeals) = PetStateEngine.advanceByTime(raw, cursor, now, eatenToday)
         context.dataStore.edit { values ->
-            values[Keys.lonely] = next.lonely
             values[Keys.mood] = next.mood
-            values[Keys.lastLonelinessDecay] = decayCursor + intervals * LONELINESS_DECAY_INTERVAL_MS
+            values[Keys.energy] = next.energy
+            values[Keys.lonely] = next.lonely
+            values[Keys.fullness] = next.fullness
+            values[Keys.selfMealsDate] = today
+            values[Keys.selfMealsDone] = nextMeals.joinToString(",")
+            values[Keys.lastSimulatedAt] = cursor + elapsedHours * HOUR_MS
         }
         return next
     }
 
-    override suspend fun savePetState(state: PetState) { context.dataStore.edit { p ->
-        val previousInteraction = p[Keys.lastInteraction]
-        p[Keys.mood] = state.mood; p[Keys.energy] = state.energy; p[Keys.lonely] = state.lonely
-        p[Keys.intimacy] = state.intimacy; p[Keys.userMood] = state.userMood.name; p[Keys.fullness] = state.fullness
-        state.lastInteractionAt?.let {
-            p[Keys.lastInteraction] = it
-            if (previousInteraction != it) p[Keys.lastLonelinessDecay] = it
+    override suspend fun savePetState(state: PetState) {
+        context.dataStore.edit { p ->
+            val previousInteraction = p[Keys.lastInteraction]
+            p[Keys.mood] = state.mood.coerceIn(PetStateEngine.MIN_MOOD, 100)
+            p[Keys.energy] = state.energy.coerceIn(PetStateEngine.MIN_ENERGY, 100)
+            p[Keys.lonely] = state.lonely.coerceIn(0, PetStateEngine.MAX_LONELY)
+            p[Keys.intimacy] = state.intimacy.coerceIn(0, 100)
+            p[Keys.userMood] = state.userMood.name
+            p[Keys.fullness] = state.fullness.coerceIn(PetStateEngine.MIN_FULLNESS, 100)
+            state.lastInteractionAt?.let {
+                p[Keys.lastInteraction] = it
+                if (previousInteraction != it) p[Keys.lastSimulatedAt] = it
+            }
         }
-    } }
+    }
+
+    /**
+     * 按每日上限(+8)慢热结算亲密度并保存完整状态，返回实际保存后的 PetState。
+     */
+    suspend fun savePetStateWithIntimacyGain(baseState: PetState, rawIntimacyGain: Int): PetState {
+        val now = System.currentTimeMillis()
+        val today = todayKey(now)
+        var saved = baseState
+        context.dataStore.edit { p ->
+            val todayGained = if (p[Keys.intimacyDate] == today) p[Keys.intimacyTodayGained] ?: 0 else 0
+            val currentIntimacy = p[Keys.intimacy] ?: baseState.intimacy
+            val (nextIntimacy, nextTodayGained) = PetStateEngine.clampIntimacyGain(
+                currentIntimacy = currentIntimacy,
+                todayGained = todayGained,
+                rawGain = rawIntimacyGain
+            )
+            saved = baseState.copy(
+                mood = baseState.mood.coerceIn(PetStateEngine.MIN_MOOD, 100),
+                energy = baseState.energy.coerceIn(PetStateEngine.MIN_ENERGY, 100),
+                lonely = baseState.lonely.coerceIn(0, PetStateEngine.MAX_LONELY),
+                intimacy = nextIntimacy,
+                fullness = baseState.fullness.coerceIn(PetStateEngine.MIN_FULLNESS, 100)
+            )
+            val previousInteraction = p[Keys.lastInteraction]
+            p[Keys.mood] = saved.mood
+            p[Keys.energy] = saved.energy
+            p[Keys.lonely] = saved.lonely
+            p[Keys.intimacy] = saved.intimacy
+            p[Keys.intimacyDate] = today
+            p[Keys.intimacyTodayGained] = nextTodayGained
+            p[Keys.userMood] = saved.userMood.name
+            p[Keys.fullness] = saved.fullness
+            saved.lastInteractionAt?.let {
+                p[Keys.lastInteraction] = it
+                if (previousInteraction != it) p[Keys.lastSimulatedAt] = it
+            }
+        }
+        return saved
+    }
 
     override suspend fun readSchedule(): UserSchedule {
         val p = context.dataStore.data.first()
@@ -85,15 +151,19 @@ class AppPreferences(private val context: Context) : LocalStateStore {
             expectedSleepTime = p[Keys.sleepTime] ?: "01:00"
         )
     }
-    override suspend fun saveSchedule(schedule: UserSchedule) { context.dataStore.edit { p ->
-        p[Keys.wakeUpTime] = schedule.wakeUpTime
-        p[Keys.breakfastEnabled] = schedule.breakfastReminderEnabled
-        schedule.breakfastReminderTime?.let { p[Keys.breakfastTime] = it }
-        p[Keys.lunchTime] = schedule.lunchTime
-        p[Keys.dinnerStart] = schedule.dinnerStart
-        p[Keys.dinnerEnd] = schedule.dinnerEnd
-        p[Keys.sleepTime] = schedule.expectedSleepTime
-    } }
+
+    override suspend fun saveSchedule(schedule: UserSchedule) {
+        context.dataStore.edit { p ->
+            p[Keys.wakeUpTime] = schedule.wakeUpTime
+            p[Keys.breakfastEnabled] = schedule.breakfastReminderEnabled
+            schedule.breakfastReminderTime?.let { p[Keys.breakfastTime] = it }
+            p[Keys.lunchTime] = schedule.lunchTime
+            p[Keys.dinnerStart] = schedule.dinnerStart
+            p[Keys.dinnerEnd] = schedule.dinnerEnd
+            p[Keys.sleepTime] = schedule.expectedSleepTime
+        }
+    }
+
     override suspend fun readUserName() = context.dataStore.data.first()[Keys.userName]
     override suspend fun saveUserName(name: String) { context.dataStore.edit { it[Keys.userName] = name.trim() } }
 

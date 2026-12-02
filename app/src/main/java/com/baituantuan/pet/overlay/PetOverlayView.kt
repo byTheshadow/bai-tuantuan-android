@@ -23,7 +23,9 @@ import android.os.Looper
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import com.baituantuan.pet.R
+import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
+import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserMood
 import kotlin.math.abs
 import kotlin.math.max
@@ -111,7 +113,8 @@ class PetOverlayView(
     private val onMoodSelected: (UserMood) -> Unit,
     private val onPatHead: () -> Unit,
     private val onSizeChanged: (Int) -> Unit,
-    private val onPlayCatchStars: () -> Unit = {}
+    private val onPlayCatchStars: () -> Unit = {},
+    private val onFeedFood: (PetFood) -> Unit = {}
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
@@ -174,6 +177,12 @@ class PetOverlayView(
     private val intimacyRing = CuteRingStatView(context, "亲密", "♡", Color.rgb(242, 114, 159))
     private val fullnessRing = CuteRingStatView(context, "饱腹", "●", Color.rgb(104, 187, 219))
     private val moodButtons = linkedMapOf<UserMood, TextView>()
+    private val foodDrawer = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        background = rounded(Color.rgb(245, 250, 255), dpF(16f), Color.rgb(198, 221, 246), dp(1))
+        visibility = GONE
+    }
     private val statusContent = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -248,25 +257,92 @@ class PetOverlayView(
         }
         addView(statsCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
 
-        // 3. 摸摸头糖果主按钮（点击触发 Q 弹 + 飘爱心动画）
-        addView(TextView(context).apply {
-            text = "♥  摸摸头"
-            setTextColor(Color.rgb(242, 114, 159))
-            textSize = 15f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            includeFontPadding = false
-            minHeight = dp(42)
-            setPadding(dp(12), 0, dp(12), 0)
-            background = rounded(Color.rgb(255, 217, 231), dpF(18f), Color.rgb(255, 194, 216), dp(1))
-            setOnClickListener {
-                squish()
-                spawnFloatingHearts("♥")
-                onPatHead()
+        // 3. 摸摸头 + 投喂团团 并排糖果主按钮
+        val primaryActionsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(TextView(context).apply {
+                text = "♥  摸摸头"
+                setTextColor(Color.rgb(242, 114, 159))
+                textSize = 14.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                includeFontPadding = false
+                minHeight = dp(42)
+                setPadding(dp(8), 0, dp(8), 0)
+                background = rounded(Color.rgb(255, 217, 231), dpF(18f), Color.rgb(255, 194, 216), dp(1))
+                setOnClickListener {
+                    squish()
+                    spawnFloatingHearts("♥")
+                    onPatHead()
+                }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f))
+
+            addView(TextView(context).apply {
+                text = "🍙  投喂团团"
+                setTextColor(Color.rgb(66, 128, 204))
+                textSize = 14.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                includeFontPadding = false
+                minHeight = dp(42)
+                setPadding(dp(8), 0, dp(8), 0)
+                background = rounded(Color.rgb(225, 241, 255), dpF(18f), Color.rgb(184, 215, 248), dp(1))
+                setOnClickListener {
+                    foodDrawer.visibility = if (foodDrawer.visibility == VISIBLE) GONE else VISIBLE
+                }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
+        }
+        addView(primaryActionsRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+
+        // 3.5 六种食物投喂抽屉（点击「投喂团团」展开）
+        foodDrawer.apply {
+            addView(TextView(context).apply {
+                text = "挑一样喂给白团团吧："
+                setTextColor(Color.rgb(140, 152, 182))
+                textSize = 11f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(2), 0, dp(2), dp(6))
+            }, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+
+            val foodRows = listOf(
+                listOf(PetFood.ONIGIRI, PetFood.SET_MEAL),
+                listOf(PetFood.STRAWBERRY_CAKE, PetFood.WARM_MILK),
+                listOf(PetFood.WARM_WATER, PetFood.COOKIES)
+            )
+            foodRows.forEachIndexed { rowIndex, items ->
+                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                items.forEachIndexed { colIndex, food ->
+                    val btn = TextView(context).apply {
+                        text = food.label
+                        textSize = 11.5f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        isFocusable = true
+                        setTextColor(Color.rgb(62, 76, 112))
+                        minHeight = dp(33)
+                        background = rounded(Color.WHITE, dpF(12f), Color.rgb(198, 221, 246), dp(1))
+                        setOnClickListener {
+                            squish()
+                            spawnFloatingHearts("✦")
+                            foodDrawer.visibility = GONE
+                            onFeedFood(food)
+                        }
+                    }
+                    row.addView(btn, LinearLayout.LayoutParams(0, dp(33), 1f).apply {
+                        if (colIndex > 0) marginStart = dp(6)
+                    })
+                }
+                addView(row, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                    if (rowIndex > 0) topMargin = dp(6)
+                })
             }
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+        }
+        addView(foodDrawer, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
         // 4. 用户心情 2x2 糖果按钮
         addView(TextView(context).apply {
@@ -477,7 +553,7 @@ class PetOverlayView(
 
     private fun bindStatus(state: PetState) {
         currentState = state
-        feelText.text = "现在 ${moodText(state)}"
+        feelText.text = "现在 ${moodText(state)} · ${PetStateEngine.intimacyStageName(state.intimacy)}"
         activityText.text = activityFor(state)
         statusAvatar.setImageResource(poseForState(state))
         moodRing.setValue(state.mood)
@@ -506,6 +582,7 @@ class PetOverlayView(
         }
     }
     fun hideStatus() {
+        foodDrawer.visibility = GONE
         statusPanel.visibility = GONE
         syncWindowBounds(expanded = false)
     }
@@ -660,6 +737,7 @@ class PetOverlayView(
                 if (abs(dx) > 12 || abs(dy) > 12) {
                     if (!moved && statusPanel.visibility == VISIBLE) {
                         val widthDelta = expandedWindowWidth() - collapsedWindowWidth()
+                        foodDrawer.visibility = GONE
                         statusPanel.visibility = GONE
                         params.width = collapsedWindowWidth()
                         if (dockedEdge == 1) {

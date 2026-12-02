@@ -9,56 +9,135 @@ import org.json.JSONObject
 import java.util.Calendar
 
 class LocalSpeechEngine(private val context: Context) : SpeechEngine {
+    companion object {
+        private val recentLineIds = ArrayDeque<String>()
+        private const val MAX_RECENT_IDS = 8
+
+        @Synchronized
+        private fun isRecent(id: String): Boolean = id.isNotBlank() && recentLineIds.contains(id)
+
+        @Synchronized
+        private fun remember(id: String) {
+            if (id.isBlank()) return
+            recentLineIds.remove(id)
+            recentLineIds.addLast(id)
+            while (recentLineIds.size > MAX_RECENT_IDS) {
+                recentLineIds.removeFirst()
+            }
+        }
+    }
+
     override fun choose(trigger: String, state: PetState, userInitiated: Boolean): SpeechLine? {
         val lines = runCatching {
-            context.resources.openRawResource(R.raw.white_tuantu_speech_v1).bufferedReader().use { JSONObject(it.readText()).getJSONArray("lines") }
+            context.resources.openRawResource(R.raw.white_tuantu_speech_v1).bufferedReader().use {
+                JSONObject(it.readText()).getJSONArray("lines")
+            }
         }.getOrNull() ?: return fallback(trigger)
+
         val candidates = (0 until lines.length()).mapNotNull { index ->
             val item = lines.getJSONObject(index)
             val policy = item.optJSONObject("quietModePolicy")
             if (!matchesTrigger(item, trigger)) return@mapNotNull null
             if (!userInitiated && isQuietHours() && policy?.optBoolean("allowedInQuietHours", false) != true) return@mapNotNull null
-            SpeechLine(item.optString("id"), item.optString("text"), strings(item.optJSONArray("emotionTags")), intMap(item.optJSONObject("stateChanges"))) to score(item, state, trigger)
+            val line = SpeechLine(
+                id = item.optString("id"),
+                text = item.optString("text"),
+                emotionTags = strings(item.optJSONArray("emotionTags")),
+                stateChanges = intMap(item.optJSONObject("stateChanges"))
+            )
+            line to score(item, state, trigger)
         }
-        return candidates.sortedByDescending { it.second + (0..3).random() }.firstOrNull()?.first ?: fallback(trigger)
+
+        val chosen = candidates
+            .sortedByDescending { it.second + (0..5).random() }
+            .firstOrNull()
+            ?.first
+            ?: if (!userInitiated && isQuietHours()) return null else fallback(trigger)
+
+        remember(chosen.id)
+        return chosen
     }
 
     private fun matchesTrigger(item: JSONObject, trigger: String): Boolean {
         val category = item.optString("category")
-        if (trigger.startsWith("user_mood_")) return false
+        val text = item.optString("text")
         return when (trigger) {
-            "tap" -> category in setOf("tap", "touch", "welcome", "kaomoji")
-            "long_press", "pat_head" -> category in setOf("touch", "comfort", "intimacy", "kaomoji")
-            "feed" -> category in setOf("food", "meal_care")
+            "tap" -> category in setOf("tap", "daytime", "evening", "welcome", "return", "kaomoji")
+            "long_press", "pat_head" -> category in setOf("hold", "intimacy", "return", "kaomoji")
+            "feed" -> category in setOf("feeding", "meal_care")
             "game" -> category == "game"
             "morning" -> category == "morning"
             "breakfast" -> category == "breakfast"
             "meal" -> category == "meal_care"
-            "sleep" -> category in setOf("sleepy", "late_night_care")
+            "sleep" -> category in setOf("sleepy", "late_night", "late_night_care")
+            "user_mood_good" -> category in setOf("daytime", "return", "tap", "evening") &&
+                !text.contains("卡住了") && !text.contains("有点累") && !text.contains("一点点累")
+            "user_mood_okay" -> category in setOf("noon_emotion", "daily_mood", "evening", "daytime")
+            "user_mood_tired" -> category in setOf("noon_emotion", "evening", "sleepy", "low_mood_care", "late_night_care")
+            "user_mood_low", "user_mood_sad" -> category in setOf("low_mood_care", "emotional_suppression")
             else -> false
         }
     }
 
     private fun score(item: JSONObject, state: PetState, trigger: String): Int {
         var score = 10
+        val id = item.optString("id")
+        val category = item.optString("category")
         val mood = strings(item.optJSONArray("petMood"))
         val energy = strings(item.optJSONArray("petEnergy"))
         val lonely = strings(item.optJSONArray("petLonely"))
-        val moodLabel = when { state.mood >= 80 -> "happy"; state.mood < 25 -> "low"; state.mood < 50 -> "calm"; else -> "normal" }
+
+        val moodLabel = when {
+            state.mood >= 80 -> "happy"
+            state.mood < 35 -> "low"
+            state.mood < 55 -> "calm"
+            else -> "normal"
+        }
         val energyLabel = if (state.energy < 30) "low" else "normal"
         val lonelyLabel = if (state.lonely >= 45) "high" else "low"
+
         if (moodLabel in mood || "any" in mood) score += 8
         if (energyLabel in energy || "any" in energy) score += 5
         if (lonelyLabel in lonely || "any" in lonely) score += 4
-        if (state.userMood != UserMood.UNKNOWN && contextMatches(item.opt("userMoodContext"), state.userMood)) score += 10
-        if (isLateNight() && (item.optString("category") in setOf("late_night_care", "sleepy") || trigger == "sleep")) score += 12
+
+        // 按触发类型给最贴切的核心分类加权
+        if (trigger == "tap" && category == "tap") score += 6
+        if (trigger == "pat_head" && category in setOf("hold", "intimacy")) score += 8
+        if (trigger == "feed" && category == "feeding") score += 10
+        if (trigger == "user_mood_low" && category in setOf("low_mood_care", "emotional_suppression")) score += 10
+        if (trigger == "user_mood_tired" && category in setOf("sleepy", "noon_emotion", "low_mood_care")) score += 6
+        if (trigger == "user_mood_good" && category in setOf("return", "tap", "daytime")) score += 6
+
+        // 慢热亲密度阶段加成：亲密度越高越偏爱亲密/深度陪伴语料
+        if (state.intimacy >= 65 && category in setOf("hold", "intimacy", "return", "emotional_suppression")) {
+            score += 6
+        }
+
+        if (state.userMood != UserMood.UNKNOWN && contextMatches(item.opt("userMoodContext"), state.userMood)) {
+            score += 8
+        }
+        if (isLateNight() && (category in setOf("late_night", "late_night_care", "sleepy") || trigger == "sleep")) {
+            score += 12
+        }
+
+        // 避免短时间内连续抽到同一句
+        if (isRecent(id)) {
+            score -= 25
+        }
         return score
     }
 
     private fun contextMatches(value: Any?, mood: UserMood): Boolean {
         val keyword = when (mood) {
-            UserMood.GOOD -> "good"; UserMood.OKAY -> "okay"; UserMood.LOW -> "low"; UserMood.OVERWHELMED -> "overwhelmed"
-            UserMood.TIRED -> "tired"; UserMood.ANXIOUS -> "anxious"; UserMood.SAD -> "sad"; UserMood.CALM -> "calm"; UserMood.UNKNOWN -> return false
+            UserMood.GOOD -> "good"
+            UserMood.OKAY -> "okay"
+            UserMood.LOW -> "low"
+            UserMood.OVERWHELMED -> "overwhelmed"
+            UserMood.TIRED -> "tired"
+            UserMood.ANXIOUS -> "anxious"
+            UserMood.SAD -> "sad"
+            UserMood.CALM -> "calm"
+            UserMood.UNKNOWN -> return false
         }
         return when (value) {
             is String -> value.contains(keyword, ignoreCase = true)
@@ -67,8 +146,12 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
         }
     }
 
-    private fun strings(array: JSONArray?): List<String> = array?.let { (0 until it.length()).map { index -> it.optString(index) } } ?: emptyList()
-    private fun intMap(json: JSONObject?): Map<String, Int> = json?.keys()?.asSequence()?.associateWith { json.optInt(it) } ?: emptyMap()
+    private fun strings(array: JSONArray?): List<String> =
+        array?.let { (0 until it.length()).map { index -> it.optString(index) } } ?: emptyList()
+
+    private fun intMap(json: JSONObject?): Map<String, Int> =
+        json?.keys()?.asSequence()?.associateWith { json.optInt(it) } ?: emptyMap()
+
     private fun isLateNight(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in 0..1
     private fun isQuietHours(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in 2..6
 
@@ -86,7 +169,7 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
             "user_mood_good" -> "听起来今天是晴天呢！团团也跟着你开心起来啦。"
             "user_mood_okay" -> "还好也很好，团团会安静陪着你，不用勉强自己。"
             "user_mood_tired" -> "有点累的话就慢一点，团团陪你把今天拆成小小的一步。"
-            "user_mood_low" -> "低落的时候不用马上变好，团团先陪你待一会儿。"
+            "user_mood_low", "user_mood_sad" -> "低落的时候不用马上变好，团团先陪你待一会儿。"
             else -> "嗯？团团在这里呢。"
         }
     )

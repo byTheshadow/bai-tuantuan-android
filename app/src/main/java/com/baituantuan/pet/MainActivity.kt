@@ -29,7 +29,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
+import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserSchedule
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.SettingsScreen
@@ -141,19 +143,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (showPanel) PetStatusPanel(petState, onFeed = {
-                petState = petState.copy(fullness = (petState.fullness + 25).coerceAtMost(100), mood = (petState.mood + 4).coerceAtMost(100), energy = (petState.energy + 3).coerceAtMost(100), intimacy = (petState.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis())
-                lifecycleScope.launch { prefs.savePetState(petState) }
+                lifecycleScope.launch {
+                    val latest = prefs.readPetState()
+                    val outcome = PetStateEngine.applyFeed(latest, PetFood.ONIGIRI)
+                    petState = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
+                }
             }, onGame = { showPanel = false; showGame = true }, onDismiss = { showPanel = false })
             if (showGame) CatchStarsScreen(onFinished = { reward ->
                 lifecycleScope.launch {
                     val latest = prefs.readPetState()
-                    val updated = latest.copy(
-                        mood = (latest.mood + reward.moodDelta).coerceIn(0, 100),
-                        intimacy = (latest.intimacy + reward.intimacyDelta).coerceIn(0, 100),
+                    val updatedBase = latest.copy(
+                        mood = (latest.mood + reward.moodDelta).coerceIn(PetStateEngine.MIN_MOOD, 100),
+                        lonely = (latest.lonely - 15).coerceAtLeast(0),
                         lastInteractionAt = System.currentTimeMillis()
                     )
-                    petState = updated
-                    prefs.savePetState(updated)
+                    petState = prefs.savePetStateWithIntimacyGain(updatedBase, reward.intimacyDelta)
                 }
             }, onDismiss = { showGame = false })
         } }

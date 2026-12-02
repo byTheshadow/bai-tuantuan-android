@@ -17,6 +17,8 @@ import com.baituantuan.pet.R
 import com.baituantuan.pet.engine.LocalSpeechEngine
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.PetFood
+import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserMood
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,8 +53,15 @@ class PetOverlayService : Service() {
             scope.launch {
                 val state = prefs.readPetState()
                 val line = speech.choose("tap", state, true)
-                val next = applyChanges(state.copy(mood = (state.mood + 2).coerceAtMost(100), lonely = (state.lonely - 1).coerceAtLeast(0), intimacy = (state.intimacy + 1).coerceAtMost(100), lastInteractionAt = System.currentTimeMillis()), line?.stateChanges.orEmpty())
-                prefs.savePetState(next)
+                val baseNext = applyChanges(
+                    state.copy(
+                        mood = (state.mood + 2).coerceAtMost(100),
+                        lonely = (state.lonely - 5).coerceAtLeast(0),
+                        lastInteractionAt = System.currentTimeMillis()
+                    ),
+                    line?.stateChanges.orEmpty()
+                )
+                val next = prefs.savePetStateWithIntimacyGain(baseNext, 1 + (line?.stateChanges?.get("intimacy") ?: 0))
                 android.os.Handler(mainLooper).post {
                     feedback.play("tap"); overlayView?.updateState(next); overlayView?.showPoseFor("tap"); line?.let { overlayView?.showBubble(it.text); android.widget.Toast.makeText(this@PetOverlayService, it.text, android.widget.Toast.LENGTH_SHORT).show() }
                 }
@@ -62,24 +71,37 @@ class PetOverlayService : Service() {
         }, onMoodSelected = { mood ->
             scope.launch {
                 val current = prefs.readPetState()
-                val trigger = when (mood) { UserMood.GOOD -> "user_mood_good"; UserMood.OKAY -> "user_mood_okay"; UserMood.TIRED -> "user_mood_tired"; UserMood.LOW -> "user_mood_low"; else -> "user_mood_okay" }
-                val line = LocalSpeechEngine(this@PetOverlayService).choose(trigger, current.copy(userMood = mood), true)
-                val state = applyChanges(current.copy(userMood = mood, lastInteractionAt = System.currentTimeMillis()), line?.stateChanges.orEmpty())
-                prefs.savePetState(state)
-                val label = when (mood) { UserMood.GOOD -> "开心"; UserMood.OKAY -> "还好"; UserMood.TIRED -> "有点累"; UserMood.LOW -> "低落"; else -> "现在的感觉" }
-                android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.updateState(state); overlayView?.showPoseFor(if (mood == UserMood.GOOD) "happy" else if (mood == UserMood.LOW) "companion" else "tap"); overlayView?.showMoodSaved(line?.text ?: "收到啦，团团会记得你现在的感觉：$label") }
+                val trigger = when (mood) { UserMood.GOOD -> "user_mood_good"; UserMood.OKAY -> "user_mood_okay"; UserMood.TIRED -> "user_mood_tired"; UserMood.LOW, UserMood.SAD -> "user_mood_low"; else -> "user_mood_okay" }
+                val line = speech.choose(trigger, current.copy(userMood = mood), true)
+                val moodBonus = if (mood == UserMood.GOOD) 3 else 1
+                val baseNext = applyChanges(
+                    current.copy(
+                        userMood = mood,
+                        mood = (current.mood + moodBonus).coerceAtMost(100),
+                        lonely = (current.lonely - 10).coerceAtLeast(0),
+                        lastInteractionAt = System.currentTimeMillis()
+                    ),
+                    line?.stateChanges.orEmpty()
+                )
+                val state = prefs.savePetStateWithIntimacyGain(baseNext, 1 + (line?.stateChanges?.get("intimacy") ?: 0))
+                val label = when (mood) { UserMood.GOOD -> "开心"; UserMood.OKAY -> "还好"; UserMood.TIRED -> "有点累"; UserMood.LOW, UserMood.SAD -> "低落"; else -> "现在的感觉" }
+                android.os.Handler(mainLooper).post {
+                    feedback.play("tap")
+                    overlayView?.updateState(state)
+                    overlayView?.showPoseFor(if (mood == UserMood.GOOD) "happy" else if (mood == UserMood.LOW || mood == UserMood.SAD) "companion" else if (mood == UserMood.TIRED) "sleepy" else "tap")
+                    overlayView?.showMoodSaved(line?.text ?: "收到啦，团团会记得你现在的感觉：$label")
+                }
             }
         }, onPatHead = {
             scope.launch {
                 val state = prefs.readPetState()
-                val line = LocalSpeechEngine(this@PetOverlayService).choose("pat_head", state, true)
-                val next = state.copy(
-                    mood = (state.mood + 3).coerceAtMost(100),
-                    lonely = (state.lonely - 2).coerceAtLeast(0),
-                    intimacy = (state.intimacy + 2).coerceAtMost(100),
+                val line = speech.choose("pat_head", state, true)
+                val baseNext = state.copy(
+                    mood = (state.mood + 4).coerceAtMost(100),
+                    lonely = (state.lonely - 12).coerceAtLeast(0),
                     lastInteractionAt = System.currentTimeMillis()
                 )
-                prefs.savePetState(next)
+                val next = prefs.savePetStateWithIntimacyGain(baseNext, 2)
                 android.os.Handler(mainLooper).post {
                     feedback.play("pat_head"); overlayView?.updateState(next); overlayView?.showPoseFor("pat_head"); overlayView?.showBubble(line?.text ?: "呼噜……摸摸头的感觉好安心呀")
                 }
@@ -90,6 +112,19 @@ class PetOverlayService : Service() {
                 putExtra(MainActivity.EXTRA_OPEN_GAME, true)
             }
             startActivity(gameIntent)
+        }, onFeedFood = { food ->
+            scope.launch {
+                val state = prefs.readPetState()
+                val outcome = PetStateEngine.applyFeed(state, food)
+                val next = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
+                val feedLine = if (!outcome.alreadyFull && (0..2).random() == 0) speech.choose("feed", next, true)?.text else null
+                android.os.Handler(mainLooper).post {
+                    feedback.play("pat_head")
+                    overlayView?.updateState(next)
+                    overlayView?.showPoseFor(food.poseAction)
+                    overlayView?.showBubble(feedLine ?: outcome.message)
+                }
+            }
         })
         scope.launch {
             val percent = prefs.readPetSizePercent()
@@ -154,10 +189,10 @@ class PetOverlayService : Service() {
     }
 
     private fun applyChanges(state: com.baituantuan.pet.data.PetState, changes: Map<String, Int>): com.baituantuan.pet.data.PetState = state.copy(
-        mood = (state.mood + (changes["mood"] ?: 0)).coerceIn(0, 100),
-        energy = (state.energy + (changes["energy"] ?: 0)).coerceIn(0, 100),
-        lonely = (state.lonely + (changes["lonely"] ?: 0)).coerceIn(0, 100),
-        intimacy = (state.intimacy + (changes["intimacy"] ?: 0)).coerceIn(0, 100)
+        mood = (state.mood + (changes["mood"] ?: 0)).coerceIn(PetStateEngine.MIN_MOOD, 100),
+        energy = (state.energy + (changes["energy"] ?: 0)).coerceIn(PetStateEngine.MIN_ENERGY, 100),
+        lonely = (state.lonely + (changes["lonely"] ?: 0)).coerceIn(0, PetStateEngine.MAX_LONELY),
+        fullness = (state.fullness + (changes["fullness"] ?: 0)).coerceIn(PetStateEngine.MIN_FULLNESS, 100)
     )
 
     private fun dateKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
