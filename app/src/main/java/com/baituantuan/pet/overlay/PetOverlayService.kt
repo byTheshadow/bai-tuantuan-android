@@ -146,7 +146,13 @@ class PetOverlayService : Service() {
                 android.os.Handler(mainLooper).post {
                     feedback.play("tap")
                     overlayView?.updateState(state)
-                    overlayView?.showPoseFor(if (mood == UserMood.GOOD) "happy" else if (mood == UserMood.LOW || mood == UserMood.SAD) "companion" else if (mood == UserMood.TIRED) "sleepy" else "tap")
+                    val moodPose = when (mood) {
+                        UserMood.GOOD -> "excited"
+                        UserMood.OKAY -> "curious"
+                        UserMood.LOW, UserMood.SAD, UserMood.TIRED -> "hug_leg"
+                        else -> "curious"
+                    }
+                    overlayView?.showPoseFor(moodPose)
                     overlayView?.showMoodSaved(line?.text ?: "收到啦，团团会记得你现在的感觉：$label")
                 }
             }
@@ -175,7 +181,8 @@ class PetOverlayService : Service() {
                     feedback.play("pat_head")
                     overlayView?.calmDownFromAngry()
                     overlayView?.updateState(next)
-                    overlayView?.showPoseFor("pat_head")
+                    val patPose = if (!wasAngry && next.intimacy >= 30) "shy" else "pat_head"
+                    overlayView?.showPoseFor(patPose)
                     overlayView?.showBubble(bubbleText)
                 }
             }
@@ -219,7 +226,24 @@ class PetOverlayService : Service() {
         })
         scope.launch {
             val percent = prefs.readPetSizePercent()
-            android.os.Handler(mainLooper).post { overlayView?.setPetSize(percent) }
+            val state = prefs.readPetState()
+            val restConfig = prefs.readRestDayConfig()
+            val userName = prefs.readUserName()
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val shouldCongratulate = restConfig.shouldCongratulateNow(respectQuietHours = true)
+            if (shouldCongratulate) {
+                prefs.markRestDayCongratulated(restConfig.todayKey())
+            }
+            android.os.Handler(mainLooper).post {
+                overlayView?.setPetSize(percent)
+                overlayView?.updateState(state)
+                if (shouldCongratulate) {
+                    overlayView?.showPoseFor("excited", 5200L)
+                    overlayView?.showBubble(restConfig.congratulationLine(userName), 5200L)
+                } else if (hour in 7..22 && state.energy >= 30) {
+                    overlayView?.showPoseFor("welcome", 3500L)
+                }
+            }
         }
         syncWeatherForOverlay(forceRefresh = false)
         val screenWidth = resources.displayMetrics.widthPixels

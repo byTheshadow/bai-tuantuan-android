@@ -136,6 +136,7 @@ class PetOverlayView(
     private var petSizePx = 220
     private var dockedEdge = 1 // 0: 左边, 1: 右边, 2: 底边
     private var bubbleToken = 0
+    private var temporaryPoseUntilMs = 0L
     private val defaultBubbleDurationMs = 3200L
     private var snapAnimator: ValueAnimator? = null
     private var poutRotAnimator: ObjectAnimator? = null
@@ -760,7 +761,7 @@ class PetOverlayView(
     fun updateWeather(snapshot: WeatherSnapshot) {
         currentWeather = snapshot
         if (statusPanel.visibility == VISIBLE) bindStatus(currentState)
-        if (!isDraggingPet && (!isDockedPose || statusPanel.visibility == VISIBLE)) {
+        if (!isDraggingPet && System.currentTimeMillis() >= temporaryPoseUntilMs && (!isDockedPose || statusPanel.visibility == VISIBLE)) {
             setPoseForState(currentState)
         }
     }
@@ -780,6 +781,12 @@ class PetOverlayView(
     fun showPoseFor(action: String, durationMs: Long = 4200L) {
         val pose = when (action) {
             "tap", "pat_head", "happy" -> R.drawable.pet_happy
+            "welcome" -> R.drawable.pet_welcome
+            "shy" -> R.drawable.pet_shy
+            "aggrieved" -> R.drawable.pet_aggrieved
+            "hug_leg" -> R.drawable.pet_hug_leg
+            "curious" -> R.drawable.pet_curious
+            "excited" -> R.drawable.pet_excited
             "angry" -> R.drawable.pet_angry
             "school" -> R.drawable.pet_school
             "coding" -> R.drawable.pet_coding
@@ -792,6 +799,7 @@ class PetOverlayView(
         petImage.animate().translationX(0f).setDuration(140L).start()
         petImage.setImageResource(pose)
         val token = ++temporaryPoseToken
+        temporaryPoseUntilMs = if (durationMs > 0) System.currentTimeMillis() + durationMs else 0L
         if (durationMs > 0) {
             handler.postDelayed({
                 if (token == temporaryPoseToken && !isDraggingPet) {
@@ -815,6 +823,7 @@ class PetOverlayView(
         return when {
             state.energy < 30 || hour >= 23 || hour < 7 -> R.drawable.pet_sleepy
             state.fullness < 35 -> R.drawable.pet_eating
+            state.lonely >= 65 -> R.drawable.pet_aggrieved
             weatherPose != null -> weatherPose
             hour in 7..12 -> R.drawable.pet_school
             hour in 13..18 -> R.drawable.pet_coding
@@ -865,7 +874,12 @@ class PetOverlayView(
             cornerRadius = radius
             if (strokeColor != null && strokeWidth > 0) setStroke(strokeWidth, strokeColor)
         }
-    private fun moodText(state: PetState) = when { state.mood >= 80 -> "软乎乎的"; state.mood < 40 -> "有一点安静"; else -> "舒服地陪着你" }
+    private fun moodText(state: PetState) = when {
+        state.lonely >= 65 -> "好想你呀，有点委屈"
+        state.mood >= 80 -> "软乎乎的"
+        state.mood < 40 -> "有一点安静"
+        else -> "舒服地陪着你"
+    }
     private fun activityFor(state: PetState) = when {
         state.energy < 30 -> "准备睡觉"
         state.fullness < 30 -> "肚肚空空"

@@ -46,6 +46,7 @@ import com.baituantuan.pet.data.LightDayWeeklyStatus
 import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.PetStateEngine
+import com.baituantuan.pet.data.RestDayConfig
 import com.baituantuan.pet.data.UserSchedule
 import com.baituantuan.pet.data.WeatherService
 import com.baituantuan.pet.data.WeatherSnapshot
@@ -114,6 +115,8 @@ class MainActivity : ComponentActivity() {
         var weatherCity by remember { mutableStateOf("") }
         var weatherUpdating by remember { mutableStateOf(false) }
         var weatherStatusNote by remember { mutableStateOf("") }
+        var restDayConfig by remember { mutableStateOf(RestDayConfig()) }
+        var restDayBannerText by remember { mutableStateOf<String?>(null) }
 
         // 主界面点击白团团的小互动
         var heroTapCount by remember { mutableIntStateOf(0) }
@@ -169,6 +172,14 @@ class MainActivity : ComponentActivity() {
             schedule = prefs.readSchedule()
             petState = prefs.readPetState()
             remainingLightDays = lightDayStore.readWeeklyStatus().remainingCount
+            val loadedRest = prefs.readRestDayConfig()
+            restDayConfig = loadedRest
+            if (loadedRest.shouldCongratulateNow(respectQuietHours = false)) {
+                val today = loadedRest.todayKey()
+                prefs.markRestDayCongratulated(today)
+                restDayConfig = loadedRest.copy(lastCongratulatedDate = today)
+                restDayBannerText = loadedRest.congratulationLine(name)
+            }
             val cachedWeather = prefs.readWeatherSnapshot()
             weatherSnapshot = cachedWeather
             weatherCity = cachedWeather.city
@@ -185,9 +196,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val bubbleText = remember(name, heroTapCount, weatherSnapshot) {
+        val bubbleText = remember(name, heroTapCount, weatherSnapshot, restDayBannerText) {
             if (heroTapCount > 0) {
                 heroLines[heroTapCount % heroLines.size]
+            } else if (!restDayBannerText.isNullOrBlank()) {
+                restDayBannerText!!
             } else if (weatherSnapshot.isValid && weatherSnapshot.gentleHint().isNotBlank()) {
                 weatherSnapshot.gentleHint()
             } else if (name.isNullOrBlank()) {
@@ -358,10 +371,12 @@ class MainActivity : ComponentActivity() {
                                 Text("✧", color = PinkMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = 14.dp))
                                 Text("✦", color = VioletMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 36.dp, start = 18.dp))
 
-                                val heroPoseRes = if (heroHappy) {
-                                    R.drawable.pet_happy
-                                } else {
-                                    weatherSnapshot.poseDrawableOrNull() ?: R.drawable.pet_standing_default
+                                val heroPoseRes = when {
+                                    heroHappy && petState.intimacy >= 30 && heroTapCount % 2 == 0 -> R.drawable.pet_shy
+                                    heroHappy -> R.drawable.pet_happy
+                                    !restDayBannerText.isNullOrBlank() -> R.drawable.pet_excited
+                                    petState.lonely >= 65 -> R.drawable.pet_aggrieved
+                                    else -> weatherSnapshot.poseDrawableOrNull() ?: R.drawable.pet_welcome
                                 }
                                 Image(
                                     painter = painterResource(heroPoseRes),
@@ -749,6 +764,20 @@ class MainActivity : ComponentActivity() {
                                             weatherCity = weatherCity,
                                             weatherSummary = weatherStatusNote,
                                             weatherUpdating = weatherUpdating,
+                                            restDayConfig = restDayConfig,
+                                            onSaveRestDayConfig = { nextRest ->
+                                                lifecycleScope.launch {
+                                                    prefs.saveRestDayConfig(nextRest)
+                                                    var updated = nextRest
+                                                    if (updated.shouldCongratulateNow(respectQuietHours = false)) {
+                                                        val today = updated.todayKey()
+                                                        prefs.markRestDayCongratulated(today)
+                                                        updated = updated.copy(lastCongratulatedDate = today)
+                                                        restDayBannerText = updated.congratulationLine(name)
+                                                    }
+                                                    restDayConfig = updated
+                                                }
+                                            },
                                             onSaveWeatherCity = { nextCity ->
                                                 if (nextCity.isBlank()) {
                                                     lifecycleScope.launch {

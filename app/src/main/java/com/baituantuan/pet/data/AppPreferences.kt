@@ -46,6 +46,9 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val weatherHasTemp = booleanPreferencesKey("weather_has_temp")
         val weatherDesc = stringPreferencesKey("weather_desc")
         val weatherFetchedAt = longPreferencesKey("weather_fetched_at")
+        val restWeeklyDays = stringPreferencesKey("rest_weekly_days")
+        val restCustomDates = stringPreferencesKey("rest_custom_dates")
+        val restLastCongratulatedDate = stringPreferencesKey("rest_last_congratulated_date")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -209,6 +212,28 @@ class AppPreferences(private val context: Context) : LocalStateStore {
             }
             p[Keys.weatherDesc] = snapshot.description
             p[Keys.weatherFetchedAt] = snapshot.fetchedAtMs
+        }
+    }
+
+    suspend fun readRestDayConfig(): RestDayConfig {
+        val p = context.dataStore.data.first()
+        return RestDayConfig(
+            weeklyDays = RestDayConfig.parseWeeklyDays(p[Keys.restWeeklyDays]),
+            customDatesRaw = p[Keys.restCustomDates].orEmpty(),
+            lastCongratulatedDate = p[Keys.restLastCongratulatedDate].orEmpty()
+        )
+    }
+
+    suspend fun saveRestDayConfig(config: RestDayConfig) {
+        context.dataStore.edit { p ->
+            p[Keys.restWeeklyDays] = RestDayConfig.serializeWeeklyDays(config.weeklyDays)
+            p[Keys.restCustomDates] = config.customDatesRaw.trim()
+        }
+    }
+
+    suspend fun markRestDayCongratulated(dateKey: String) {
+        context.dataStore.edit { p ->
+            p[Keys.restLastCongratulatedDate] = dateKey
         }
     }
 }

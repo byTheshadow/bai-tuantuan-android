@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.baituantuan.pet.data.PetState
+import com.baituantuan.pet.data.RestDayConfig
 import com.baituantuan.pet.data.UserSchedule
 
 private val SettingsInk = Color(0xFF2E3A6B)
@@ -32,10 +33,14 @@ fun SettingsScreen(
     weatherSummary: String = "",
     weatherUpdating: Boolean = false,
     onSaveWeatherCity: (String) -> Unit = {},
+    restDayConfig: RestDayConfig = RestDayConfig(),
+    onSaveRestDayConfig: (RestDayConfig) -> Unit = {},
     onSave: (UserSchedule) -> Unit
 ) {
     var current by remember(schedule) { mutableStateOf(schedule) }
     var cityInput by remember(weatherCity) { mutableStateOf(weatherCity) }
+    var weeklyRestDays by remember(restDayConfig) { mutableStateOf(restDayConfig.weeklyDays) }
+    var customRestDates by remember(restDayConfig) { mutableStateOf(restDayConfig.customDatesRaw) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -99,6 +104,113 @@ fun SettingsScreen(
                 }
                 Text(
                     text = weatherSummary.ifBlank { "填上你所在的城市，晴天/雨天/雪天团团会换对应装扮（留空关闭）" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SettingsSub
+                )
+            }
+        }
+
+        // 节假日 / 休息日彩蛋卡片（支持每周固定 + 每月灵活排班日期）
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFFFF8F2),
+            border = BorderStroke(1.dp, Color(0x45F29F67))
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "🎉  团团想问：你什么时候休息呀？",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = SettingsInk
+                )
+                Text(
+                    text = "每周固定休息日（不固定可不选）：",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SettingsSub
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val shortLabels = listOf(1 to "一", 2 to "二", 3 to "三", 4 to "四", 5 to "五", 6 to "六", 7 to "日")
+                    for ((dayNum, label) in shortLabels) {
+                        val selected = dayNum in weeklyRestDays
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) SettingsPink else Color.White)
+                                .clickable {
+                                    weeklyRestDays = if (selected) weeklyRestDays - dayNum else weeklyRestDays + dayNum
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else SettingsInk
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = customRestDates,
+                        onValueChange = { customRestDates = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("本月/特别休息日，如 12-05, 12-12", color = SettingsSub) },
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = SettingsInk,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = SettingsPink,
+                            unfocusedBorderColor = Color(0x40F29F67),
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SettingsPink)
+                            .clickable {
+                                onSaveRestDayConfig(
+                                    restDayConfig.copy(
+                                        weeklyDays = weeklyRestDays,
+                                        customDatesRaw = customRestDates.trim()
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "记住休息日",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+                val previewConfig = restDayConfig.copy(
+                    weeklyDays = weeklyRestDays,
+                    customDatesRaw = customRestDates.trim()
+                )
+                Text(
+                    text = previewConfig.summaryText(),
                     style = MaterialTheme.typography.labelSmall,
                     color = SettingsSub
                 )
