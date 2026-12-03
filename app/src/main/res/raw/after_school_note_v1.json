@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "source": "白团团 · 放学小纸条 HTML 视觉原型",
-  "description": "供放学小纸条拼装的虚构校园日记语料；不包含真实成绩、教师评价、固定日期或用户姓名。",
+  "description": "供放学小纸条拼装的虚构校园日记语料；白团团是男孩子，不包含真实天气、成绩、教师评价、固定日期或用户姓名。",
   "deliveryPolicy": {
     "userInitiatedOnly": true,
     "quietHoursAllowedWhenOpened": true,
@@ -10,76 +10,692 @@
   },
   "sections": {
     "greetings": [
-      { "id": "note_greeting_01", "text": "我回来啦！书包里装了几件小事，想写给你看。" },
-      { "id": "note_greeting_02", "text": "今天的放学铃一响，团团就想起这张还没写完的小纸条。" },
-      { "id": "note_greeting_03", "text": "团团把一天折成一张纸，轻轻放到你手心里。" },
-      { "id": "note_greeting_04", "text": "今天也平安放学啦。要不要听听团团在学校遇见的小事？" },
-      { "id": "note_greeting_05", "text": "这张纸条有点皱，因为团团一路都把它攥在手里。" },
-      { "id": "note_greeting_06", "text": "团团到家啦！今天没有惊天动地的事，只有几颗亮亮的小记忆。" },
-      { "id": "note_greeting_07", "text": "放学后第一件事，就是把今天的小故事交给你。" },
-      { "id": "note_greeting_08", "text": "请收下团团的今日来信，打开时要轻一点哦。" }
+      {
+        "id": "note_greeting_01",
+        "text": "我回来啦！书包里装了几件小事，想写给你看。"
+      },
+      {
+        "id": "note_greeting_02",
+        "text": "今天的放学铃一响，团团就想起这张还没写完的小纸条。"
+      },
+      {
+        "id": "note_greeting_03",
+        "text": "团团把一天折成一张纸，轻轻放到你手心里。"
+      },
+      {
+        "id": "note_greeting_04",
+        "text": "今天也平安放学啦。要不要听听团团在学校遇见的小事？"
+      },
+      {
+        "id": "note_greeting_05",
+        "text": "这张纸条有点皱，因为团团一路都把它攥在手里。"
+      },
+      {
+        "id": "note_greeting_06",
+        "text": "团团到家啦！今天没有惊天动地的事，只有几颗亮亮的小记忆。"
+      },
+      {
+        "id": "note_greeting_07",
+        "text": "放学后第一件事，就是把今天的小故事交给你。"
+      },
+      {
+        "id": "note_greeting_08",
+        "text": "请收下团团的今日来信，打开时要轻一点哦。"
+      },
+      {
+        "id": "note_greeting_new_001",
+        "text": "嘿，我是团团，一个背着小书包上学的男孩子。今天攒了几件小事，想和你分享。"
+      },
+      {
+        "id": "note_greeting_new_002",
+        "text": "放学啦！团团把书本收整齐，也把今天的小发现装进了口袋。"
+      },
+      {
+        "id": "note_greeting_new_003",
+        "text": "团团来报到：今天有认真上课，也有偷偷观察窗外的云朵。"
+      },
+      {
+        "id": "note_greeting_new_004",
+        "text": "我把今天过得慢慢的，记下几件值得回味的小事给你。"
+      },
+      {
+        "id": "note_greeting_new_005",
+        "text": "嘿嘿，团团平安回到家啦。书包放好，先来讲讲今天的校园故事。"
+      },
+      {
+        "id": "note_greeting_new_006",
+        "text": "今天轮到团团整理日记，我挑了几颗小小的记忆给你看。"
+      },
+      {
+        "id": "note_greeting_new_007",
+        "text": "我在学校遇见了一些普通又有趣的片刻，想请你听我讲讲。"
+      },
+      {
+        "id": "note_greeting_new_008",
+        "text": "团团把纸条摊平啦。字可能有点歪，是我写的时候太认真了。"
+      },
+      {
+        "id": "note_greeting_new_009",
+        "text": "放学后的团团来啦！今天的故事不长，刚好可以慢慢读。"
+      },
+      {
+        "id": "note_greeting_new_010",
+        "text": "这是团团今天的校园手记，里面有观察、练习，还有一点点糗事。"
+      }
     ],
     "eventCards": [
-      { "id": "note_event_01", "topic": "campus", "text": "早上进教室时，团团看见窗台上有一道细细的光。", "thought": "它像一条给今天画的起跑线。" },
-      { "id": "note_event_02", "topic": "campus", "text": "走廊里的脚步声一阵一阵，团团跟着数了几拍。", "thought": "不知道大家是不是都在赶去见喜欢的朋友。" },
-      { "id": "note_event_03", "topic": "campus", "text": "课间有一阵风掀起本子，刚好停在昨天那一页。", "thought": "原来风也想翻翻团团的日记。" },
-      { "id": "note_event_04", "topic": "campus", "text": "操场边的小树今天又长出一点新叶子。", "thought": "团团想明天再去看看它有没有长大。" },
-      { "id": "note_event_05", "topic": "silly", "text": "团团把铅笔放得太整齐，拿起时反而不知道该选哪支。", "thought": "每支都像在说：选我呀，选我呀。" },
-      { "id": "note_event_06", "topic": "silly", "text": "想悄悄伸个懒腰，结果小书包也跟着摇了一下。", "thought": "还好它没有替团团打哈欠。" },
-      { "id": "note_event_07", "topic": "silly", "text": "团团把橡皮摆在书角，转身就以为它失踪了。", "thought": "原来它只是安静地坐在老地方。" },
-      { "id": "note_event_08", "topic": "silly", "text": "画直线的时候手轻轻一抖，线条长出了小小的尾巴。", "thought": "那就把它画成一只路过的蝌蚪吧。" },
-      { "id": "note_event_09", "topic": "creative", "text": "美术课上，团团给纸上的云画了一对圆耳朵。", "thought": "这样它就能和团团一起听故事了。" },
-      { "id": "note_event_10", "topic": "creative", "text": "今天给草稿纸的角落添了一颗小星星。", "thought": "做完一件事就点亮一颗，感觉很不错。" },
-      { "id": "note_event_11", "topic": "creative", "text": "团团试着把两种颜色叠在一起，发现了新的浅浅颜色。", "thought": "像把两句悄悄话放在同一个小瓶子里。" },
-      { "id": "note_event_12", "topic": "creative", "text": "碰到一道暂时没想明白的题，团团先在旁边画了个问号。", "thought": "问号不是坏东西，它是在提醒团团还能继续想。" },
-      { "id": "note_event_13", "topic": "kindness", "text": "有同学的纸片落在地上，团团帮忙捡起来了。", "thought": "一张小纸片也不该被风带走。" },
-      { "id": "note_event_14", "topic": "kindness", "text": "课间有人找不到位置，团团挪开书包让出了一点地方。", "thought": "原来分享一点空间，就能让两个人都坐得舒服。" },
-      { "id": "note_event_15", "topic": "kindness", "text": "团团听完同学讲的一件小事，认真点了点头。", "thought": "被好好听见的感觉，应该像暖暖的灯。" },
-      { "id": "note_event_16", "topic": "kindness", "text": "排队时团团放慢了一点脚步，等身后的人跟上。", "thought": "大家一起走，队伍就不会散成小豆子。" },
-      { "id": "note_event_17", "topic": "quiet", "text": "午后安静的时候，团团听见纸页轻轻翻过去。", "thought": "这个声音很像一天在慢慢向前走。" },
-      { "id": "note_event_18", "topic": "quiet", "text": "团团趴在桌边休息片刻，看见光落在自己的手背上。", "thought": "休息一会儿，再继续也很好。" },
-      { "id": "note_event_19", "topic": "quiet", "text": "放学前，团团把桌上的小东西一件件收进书包。", "thought": "拉好拉链，今天的故事就有了封面。" },
-      { "id": "note_event_20", "topic": "quiet", "text": "走出教室时，团团回头看了眼空下来的座位。", "thought": "明天再见啦，今天辛苦了。" }
+      {
+        "id": "note_event_01",
+        "topic": "campus",
+        "text": "早上进教室时，团团看见窗台上有一道细细的光。",
+        "thought": "它像一条给今天画的起跑线。"
+      },
+      {
+        "id": "note_event_02",
+        "topic": "campus",
+        "text": "走廊里的脚步声一阵一阵，团团跟着数了几拍。",
+        "thought": "不知道大家是不是都在赶去见喜欢的朋友。"
+      },
+      {
+        "id": "note_event_03",
+        "topic": "campus",
+        "text": "课间有一阵风掀起本子，刚好停在昨天那一页。",
+        "thought": "原来风也想翻翻团团的日记。"
+      },
+      {
+        "id": "note_event_04",
+        "topic": "campus",
+        "text": "操场边的小树今天又长出一点新叶子。",
+        "thought": "团团想明天再去看看它有没有长大。"
+      },
+      {
+        "id": "note_event_05",
+        "topic": "silly",
+        "text": "团团把铅笔放得太整齐，拿起时反而不知道该选哪支。",
+        "thought": "每支都像在说：选我呀，选我呀。"
+      },
+      {
+        "id": "note_event_06",
+        "topic": "silly",
+        "text": "想悄悄伸个懒腰，结果小书包也跟着摇了一下。",
+        "thought": "还好它没有替团团打哈欠。"
+      },
+      {
+        "id": "note_event_07",
+        "topic": "silly",
+        "text": "团团把橡皮摆在书角，转身就以为它失踪了。",
+        "thought": "原来它只是安静地坐在老地方。"
+      },
+      {
+        "id": "note_event_08",
+        "topic": "silly",
+        "text": "画直线的时候手轻轻一抖，线条长出了小小的尾巴。",
+        "thought": "那就把它画成一只路过的蝌蚪吧。"
+      },
+      {
+        "id": "note_event_09",
+        "topic": "creative",
+        "text": "美术课上，团团给纸上的云画了一对圆耳朵。",
+        "thought": "这样它就能和团团一起听故事了。"
+      },
+      {
+        "id": "note_event_10",
+        "topic": "creative",
+        "text": "今天给草稿纸的角落添了一颗小星星。",
+        "thought": "做完一件事就点亮一颗，感觉很不错。"
+      },
+      {
+        "id": "note_event_11",
+        "topic": "creative",
+        "text": "团团试着把两种颜色叠在一起，发现了新的浅浅颜色。",
+        "thought": "像把两句悄悄话放在同一个小瓶子里。"
+      },
+      {
+        "id": "note_event_12",
+        "topic": "creative",
+        "text": "碰到一道暂时没想明白的题，团团先在旁边画了个问号。",
+        "thought": "问号不是坏东西，它是在提醒团团还能继续想。"
+      },
+      {
+        "id": "note_event_13",
+        "topic": "kindness",
+        "text": "有同学的纸片落在地上，团团帮忙捡起来了。",
+        "thought": "一张小纸片也不该被风带走。"
+      },
+      {
+        "id": "note_event_14",
+        "topic": "kindness",
+        "text": "课间有人找不到位置，团团挪开书包让出了一点地方。",
+        "thought": "原来分享一点空间，就能让两个人都坐得舒服。"
+      },
+      {
+        "id": "note_event_15",
+        "topic": "kindness",
+        "text": "团团听完同学讲的一件小事，认真点了点头。",
+        "thought": "被好好听见的感觉，应该像暖暖的灯。"
+      },
+      {
+        "id": "note_event_16",
+        "topic": "kindness",
+        "text": "排队时团团放慢了一点脚步，等身后的人跟上。",
+        "thought": "大家一起走，队伍就不会散成小豆子。"
+      },
+      {
+        "id": "note_event_17",
+        "topic": "quiet",
+        "text": "午后安静的时候，团团听见纸页轻轻翻过去。",
+        "thought": "这个声音很像一天在慢慢向前走。"
+      },
+      {
+        "id": "note_event_18",
+        "topic": "quiet",
+        "text": "团团趴在桌边休息片刻，看见光落在自己的手背上。",
+        "thought": "休息一会儿，再继续也很好。"
+      },
+      {
+        "id": "note_event_19",
+        "topic": "quiet",
+        "text": "放学前，团团把桌上的小东西一件件收进书包。",
+        "thought": "拉好拉链，今天的故事就有了封面。"
+      },
+      {
+        "id": "note_event_20",
+        "topic": "quiet",
+        "text": "走出教室时，团团回头看了眼空下来的座位。",
+        "thought": "明天再见啦，今天辛苦了。"
+      },
+      {
+        "id": "note_event_new_001",
+        "topic": "learning",
+        "text": "晨读时，团团把一句话读了两遍，第二遍终于念顺了。",
+        "thought": "我在心里给自己点了个小赞，再顺手把书签夹好。"
+      },
+      {
+        "id": "note_event_new_002",
+        "topic": "learning",
+        "text": "数学练习里有一道题卡住了，团团在旁边画了几个小圆点。",
+        "thought": "先把问题拆成小点点，脑袋就没那么打结啦。"
+      },
+      {
+        "id": "note_event_new_003",
+        "topic": "silly",
+        "text": "课间团团练习把书本叠整齐，最上面的那本总想滑下来。",
+        "thought": "我给它挪了个位置，这下它终于肯乖乖待着。"
+      },
+      {
+        "id": "note_event_new_004",
+        "topic": "creative",
+        "text": "美术课上，团团给一颗星星涂了两种颜色。",
+        "thought": "它看起来像刚从梦里散步回来，亮亮的。"
+      },
+      {
+        "id": "note_event_new_005",
+        "topic": "creative",
+        "text": "团团写完一小段代码，发现括号少了一边。",
+        "thought": "找到它的时候，我差点和那只括号击掌。"
+      },
+      {
+        "id": "note_event_new_006",
+        "topic": "quiet",
+        "text": "午后团团把笔放下，认真伸了一个懒腰。",
+        "thought": "歇一会儿再继续，脑袋也会重新变清楚。"
+      },
+      {
+        "id": "note_event_new_007",
+        "topic": "kindness",
+        "text": "排队时团团发现前面同学的鞋带松了，便轻声提醒了一下。",
+        "thought": "一句小提醒刚刚好，大家都能走得更安心。"
+      },
+      {
+        "id": "note_event_new_008",
+        "topic": "campus",
+        "text": "操场边有片叶子打着转落下来，团团目送它停在地上。",
+        "thought": "风把它送到新地方，也算一次小小旅行吧。"
+      },
+      {
+        "id": "note_event_new_009",
+        "topic": "silly",
+        "text": "团团在练习册边缘画了一个迷你书包。",
+        "thought": "它比我的书包轻多啦，里面只装一支铅笔。"
+      },
+      {
+        "id": "note_event_new_010",
+        "topic": "creative",
+        "text": "今天整理书桌时，团团找到一张夹在书里的旧草稿。",
+        "thought": "上面的小涂鸦提醒我，练习的过程也值得留下。"
+      },
+      {
+        "id": "note_event_new_011",
+        "topic": "kindness",
+        "text": "团团把一盒彩笔借给同学，用完后一起数着收回来。",
+        "thought": "颜色排排站的时候，看起来像一支小小的队伍。"
+      },
+      {
+        "id": "note_event_new_012",
+        "topic": "learning",
+        "text": "有个字怎么也写不匀，团团换了握笔姿势再试一次。",
+        "thought": "慢慢调一调就好多啦，不用跟纸较劲。"
+      },
+      {
+        "id": "note_event_new_013",
+        "topic": "kindness",
+        "text": "午饭后团团把餐具放回原处，还检查了一下桌面。",
+        "thought": "收拾好自己的位置，下一位同学也会舒服些。"
+      },
+      {
+        "id": "note_event_new_014",
+        "topic": "quiet",
+        "text": "团团在窗边看了一会儿光影移动，没有猜它会不会下雨。",
+        "thought": "我只记下眼前这块亮亮的地方，刚好够今天收藏。"
+      },
+      {
+        "id": "note_event_new_015",
+        "topic": "creative",
+        "text": "写代码练习时，团团让小机器人在纸上绕开了一个圆圈。",
+        "thought": "它走得有点慢，不过每一步都算数。"
+      },
+      {
+        "id": "note_event_new_016",
+        "topic": "campus",
+        "text": "团团发现自己的橡皮沾了一点铅笔屑，擦干净后继续用了。",
+        "thought": "小工具也需要照顾，我的桌面就更清爽啦。"
+      },
+      {
+        "id": "note_event_new_017",
+        "topic": "silly",
+        "text": "同桌分享了一个有趣的谜语，团团想了好一会儿才猜到。",
+        "thought": "原来答案藏在最普通的那句话里，嘿嘿。"
+      },
+      {
+        "id": "note_event_new_018",
+        "topic": "learning",
+        "text": "团团把没看懂的地方圈起来，准备之后找机会请教。",
+        "thought": "先承认这里还不懂，才知道下一步往哪儿走。"
+      },
+      {
+        "id": "note_event_new_019",
+        "topic": "quiet",
+        "text": "放学前团团检查了桌肚，把借来的书放回原位。",
+        "thought": "东西各自回家，今天也就收尾得整整齐齐。"
+      },
+      {
+        "id": "note_event_new_020",
+        "topic": "creative",
+        "text": "团团把一张废纸折成了小小的书签。",
+        "thought": "它不太规整，但夹在书里很称职。"
+      },
+      {
+        "id": "note_event_new_021",
+        "topic": "kindness",
+        "text": "课间团团听同学讲完一件开心的小事，认真回应了他。",
+        "thought": "听别人把故事讲完，也是一种很棒的陪伴。"
+      },
+      {
+        "id": "note_event_new_022",
+        "topic": "campus",
+        "text": "团团练习了几次跳绳，偶尔会把绳子绊住脚尖。",
+        "thought": "我没有急着数次数，能再试一次就很不错。"
+      },
+      {
+        "id": "note_event_new_023",
+        "topic": "quiet",
+        "text": "团团的水杯盖子有点紧，我停下来慢慢拧开。",
+        "thought": "遇到小麻烦时，放慢手上的动作也有用。"
+      },
+      {
+        "id": "note_event_new_024",
+        "topic": "learning",
+        "text": "团团把一道题的两种解法都写在草稿纸上。",
+        "thought": "原来同一条路可以有不同走法，好有意思。"
+      },
+      {
+        "id": "note_event_new_025",
+        "topic": "creative",
+        "text": "今天美术课画了团团最熟悉的书包，背带画得特别长。",
+        "thought": "这样就能多装一点画纸啦，不过不能装太多哦。"
+      },
+      {
+        "id": "note_event_new_026",
+        "topic": "kindness",
+        "text": "团团帮忙把散开的几本绘本放回书架。",
+        "thought": "封面排在一起像一排等着出发的小伙伴。"
+      },
+      {
+        "id": "note_event_new_027",
+        "topic": "campus",
+        "text": "团团在课间看见自己的影子变长了一点。",
+        "thought": "我挪一步，它也跟着挪一步，像在玩安静的游戏。"
+      },
+      {
+        "id": "note_event_new_028",
+        "topic": "learning",
+        "text": "练习册上有一处写错了，团团用橡皮轻轻改正。",
+        "thought": "改错不是把努力擦掉，是给答案腾个新位置。"
+      },
+      {
+        "id": "note_event_new_029",
+        "topic": "quiet",
+        "text": "团团午后给自己留了几分钟，把桌上的纸屑收干净。",
+        "thought": "小小的整理让接下来的事情更好开始。"
+      },
+      {
+        "id": "note_event_new_030",
+        "topic": "silly",
+        "text": "团团写字时把“团”字写得圆圆的，像一只小球。",
+        "thought": "这个字和我的名字很配，我多看了两眼。"
+      }
     ],
     "gentleReviews": [
-      { "id": "note_review_01", "text": "今天有认真观察，也有好好休息，团团给自己画一颗小星。" },
-      { "id": "note_review_02", "text": "有些事情还没做好也没关系，团团已经愿意再试一次了。" },
-      { "id": "note_review_03", "text": "小小的善意被团团装进了书包，今天因此更暖一点。" },
-      { "id": "note_review_04", "text": "今天的脚步有快有慢，最后都稳稳走到了放学。" },
-      { "id": "note_review_05", "text": "团团记住了一个新发现，也记住了自己的好奇心。" },
-      { "id": "note_review_06", "text": "今天并不需要满分，能把心里的小事说出来就很好。" },
-      { "id": "note_review_07", "text": "团团给今天盖一枚轻轻的章：平安、认真，还有一点点可爱。" },
-      { "id": "note_review_08", "text": "没来得及完成的事，明天可以接着做；今天先收好。" }
+      {
+        "id": "note_review_01",
+        "text": "今天有认真观察，也有好好休息，团团给自己画一颗小星。"
+      },
+      {
+        "id": "note_review_02",
+        "text": "有些事情还没做好也没关系，团团已经愿意再试一次了。"
+      },
+      {
+        "id": "note_review_03",
+        "text": "小小的善意被团团装进了书包，今天因此更暖一点。"
+      },
+      {
+        "id": "note_review_04",
+        "text": "今天的脚步有快有慢，最后都稳稳走到了放学。"
+      },
+      {
+        "id": "note_review_05",
+        "text": "团团记住了一个新发现，也记住了自己的好奇心。"
+      },
+      {
+        "id": "note_review_06",
+        "text": "今天并不需要满分，能把心里的小事说出来就很好。"
+      },
+      {
+        "id": "note_review_07",
+        "text": "团团给今天盖一枚轻轻的章：平安、认真，还有一点点可爱。"
+      },
+      {
+        "id": "note_review_08",
+        "text": "没来得及完成的事，明天可以接着做；今天先收好。"
+      },
+      {
+        "id": "note_review_new_001",
+        "text": "团团今天有认真练习，也允许自己慢一点，这样就很好。"
+      },
+      {
+        "id": "note_review_new_002",
+        "text": "我完成了几件小事，也记下了还想继续探索的地方。"
+      },
+      {
+        "id": "note_review_new_003",
+        "text": "今天没有特别大的事，但普通的一天也有值得珍惜的细节。"
+      },
+      {
+        "id": "note_review_new_004",
+        "text": "团团给自己一颗小星：愿意尝试，也愿意停下来休息。"
+      },
+      {
+        "id": "note_review_new_005",
+        "text": "遇到卡住的地方时，我没有放弃，而是把问题拆小了。"
+      },
+      {
+        "id": "note_review_new_006",
+        "text": "今天帮到了一点点忙，团团觉得心里暖暖的。"
+      },
+      {
+        "id": "note_review_new_007",
+        "text": "有些练习还不熟，没关系，我可以接着慢慢学。"
+      },
+      {
+        "id": "note_review_new_008",
+        "text": "团团记住了一个新发现，也记住了整理好东西的轻松感。"
+      },
+      {
+        "id": "note_review_new_009",
+        "text": "今天有安静观察，也有和同学说笑，心情像一盒彩笔。"
+      },
+      {
+        "id": "note_review_new_010",
+        "text": "我不需要把每件事都做得完美，认真走过就很不错。"
+      },
+      {
+        "id": "note_review_new_011",
+        "text": "团团把小失误当作提示，下一次就知道怎么调整啦。"
+      },
+      {
+        "id": "note_review_new_012",
+        "text": "今天的校园片刻被我好好收起来，明天再添新的。"
+      }
     ],
     "tomorrowPromises": [
-      { "id": "note_tomorrow_01", "text": "明天想比今天早一点整理好小书包。" },
-      { "id": "note_tomorrow_02", "text": "明天想再看看窗边那道光会落在哪里。" },
-      { "id": "note_tomorrow_03", "text": "明天遇到不懂的地方，团团想勇敢地问一句。" },
-      { "id": "note_tomorrow_04", "text": "明天要记得给自己留一点喝水和休息的时间。" },
-      { "id": "note_tomorrow_05", "text": "明天想试着把一件小事画得更仔细。" },
-      { "id": "note_tomorrow_06", "text": "明天如果碰见那棵小树，团团会向它挥挥手。" },
-      { "id": "note_tomorrow_07", "text": "明天也要把有趣的小发现带回来告诉你。" },
-      { "id": "note_tomorrow_08", "text": "明天的事明天慢慢做，今晚先安心回家。" }
+      {
+        "id": "note_tomorrow_01",
+        "text": "明天想比今天早一点整理好小书包。"
+      },
+      {
+        "id": "note_tomorrow_02",
+        "text": "明天想再看看窗边那道光会落在哪里。"
+      },
+      {
+        "id": "note_tomorrow_03",
+        "text": "明天遇到不懂的地方，团团想勇敢地问一句。"
+      },
+      {
+        "id": "note_tomorrow_04",
+        "text": "明天要记得给自己留一点喝水和休息的时间。"
+      },
+      {
+        "id": "note_tomorrow_05",
+        "text": "明天想试着把一件小事画得更仔细。"
+      },
+      {
+        "id": "note_tomorrow_06",
+        "text": "明天如果碰见那棵小树，团团会向它挥挥手。"
+      },
+      {
+        "id": "note_tomorrow_07",
+        "text": "明天也要把有趣的小发现带回来告诉你。"
+      },
+      {
+        "id": "note_tomorrow_08",
+        "text": "明天的事明天慢慢做，今晚先安心回家。"
+      },
+      {
+        "id": "note_tomorrow_new_001",
+        "text": "明天团团想把书签夹在正在读的那一页。"
+      },
+      {
+        "id": "note_tomorrow_new_002",
+        "text": "明天遇到不懂的题，我想先试着画图再想一想。"
+      },
+      {
+        "id": "note_tomorrow_new_003",
+        "text": "明天团团要记得整理好画笔，让颜色都回到自己的位置。"
+      },
+      {
+        "id": "note_tomorrow_new_004",
+        "text": "明天我想练习把一句话读得更清楚、更有精神。"
+      },
+      {
+        "id": "note_tomorrow_new_005",
+        "text": "明天团团会给自己留一点伸懒腰的时间。"
+      },
+      {
+        "id": "note_tomorrow_new_006",
+        "text": "明天如果又遇到小麻烦，我想先停一下再找办法。"
+      },
+      {
+        "id": "note_tomorrow_new_007",
+        "text": "明天想观察校园里一个新的小角落，看看有什么细节。"
+      },
+      {
+        "id": "note_tomorrow_new_008",
+        "text": "明天团团准备试着把代码里的每个括号都照顾好。"
+      },
+      {
+        "id": "note_tomorrow_new_009",
+        "text": "明天我会把借来的东西记得及时归还。"
+      },
+      {
+        "id": "note_tomorrow_new_010",
+        "text": "明天团团想继续练习跳绳，次数多少都算练习。"
+      },
+      {
+        "id": "note_tomorrow_new_011",
+        "text": "明天我想画一张新的小书签，送给自己的日记本。"
+      },
+      {
+        "id": "note_tomorrow_new_012",
+        "text": "明天团团会记得喝水和休息，再继续忙手边的事。"
+      }
     ],
     "petTouches": [
-      { "id": "note_touch_01", "text": "嘿嘿，纸条上的字差点被你摸得跳起来。" },
-      { "id": "note_touch_02", "text": "团团的书包里没有秘密啦，都写在这里了。" },
-      { "id": "note_touch_03", "text": "再摸一下，团团就要开心得晃耳朵了。" },
-      { "id": "note_touch_04", "text": "今天的故事说完了，团团可以陪你安静坐一会儿。" },
-      { "id": "note_touch_05", "text": "谢谢你来读小纸条，团团的心里暖暖的。" },
-      { "id": "note_touch_06", "text": "你看，团团连小小的糗事都写进来啦。" },
-      { "id": "note_touch_07", "text": "被你摸摸之后，团团又充满了软乎乎的力气。" },
-      { "id": "note_touch_08", "text": "这张纸条要是能说话，一定也会跟你说欢迎回来。" }
+      {
+        "id": "note_touch_01",
+        "text": "嘿嘿，纸条上的字差点被你摸得跳起来。"
+      },
+      {
+        "id": "note_touch_02",
+        "text": "团团的书包里没有秘密啦，都写在这里了。"
+      },
+      {
+        "id": "note_touch_03",
+        "text": "再摸一下，团团就要开心得晃耳朵了。"
+      },
+      {
+        "id": "note_touch_04",
+        "text": "今天的故事说完了，团团可以陪你安静坐一会儿。"
+      },
+      {
+        "id": "note_touch_05",
+        "text": "谢谢你来读小纸条，团团的心里暖暖的。"
+      },
+      {
+        "id": "note_touch_06",
+        "text": "你看，团团连小小的糗事都写进来啦。"
+      },
+      {
+        "id": "note_touch_07",
+        "text": "被你摸摸之后，团团又充满了软乎乎的力气。"
+      },
+      {
+        "id": "note_touch_08",
+        "text": "这张纸条要是能说话，一定也会跟你说欢迎回来。"
+      },
+      {
+        "id": "note_touch_new_001",
+        "text": "嘿嘿，团团是男孩子，书包里装着今天的故事和一支备用铅笔。"
+      },
+      {
+        "id": "note_touch_new_002",
+        "text": "被摸到啦！团团的耳朵好像也跟着开心地动了一下。"
+      },
+      {
+        "id": "note_touch_new_003",
+        "text": "团团刚才还在想那道题，现在决定先和你打个招呼。"
+      },
+      {
+        "id": "note_touch_new_004",
+        "text": "你来读纸条，团团就把今天的涂鸦也翻给你看。"
+      },
+      {
+        "id": "note_touch_new_005",
+        "text": "我把今天的小糗事也写进来啦，读到这里要保密一点点哦。"
+      },
+      {
+        "id": "note_touch_new_006",
+        "text": "团团现在心情软乎乎的，可以安静陪你一小会儿。"
+      },
+      {
+        "id": "note_touch_new_007",
+        "text": "谢谢你来看团团的日记；忙的时候也不用急着回复我。"
+      },
+      {
+        "id": "note_touch_new_008",
+        "text": "我的小书包轻了一些，故事讲出来就不那么挤啦。"
+      },
+      {
+        "id": "note_touch_new_009",
+        "text": "团团给你比个小小的胜利手势，今天我们都辛苦啦。"
+      },
+      {
+        "id": "note_touch_new_010",
+        "text": "纸条还在这里，想读的时候再打开就好。"
+      }
     ],
     "closings": [
-      { "id": "note_closing_01", "text": "今天的小纸条写到这里，晚一点再一起发呆吧。" },
-      { "id": "note_closing_02", "text": "团团把笔盖好啦，剩下的时间交给我们。" },
-      { "id": "note_closing_03", "text": "如果想再读一遍，团团会把纸条好好留着。" },
-      { "id": "note_closing_04", "text": "今日的小故事已经收好，明天再添新的一页。" },
-      { "id": "note_closing_05", "text": "这封信没有大结尾，只有团团轻轻挥手。" },
-      { "id": "note_closing_06", "text": "谢谢你听团团说完，今天就这样软软地结束吧。" },
-      { "id": "note_closing_07", "text": "纸条折好放进口袋，想起它的时候随时可以打开。" },
-      { "id": "note_closing_08", "text": "团团的放学日记暂时合上啦，晚安之前还可以见面。" }
+      {
+        "id": "note_closing_01",
+        "text": "今天的小纸条写到这里，晚一点再一起发呆吧。"
+      },
+      {
+        "id": "note_closing_02",
+        "text": "团团把笔盖好啦，剩下的时间交给我们。"
+      },
+      {
+        "id": "note_closing_03",
+        "text": "如果想再读一遍，团团会把纸条好好留着。"
+      },
+      {
+        "id": "note_closing_04",
+        "text": "今日的小故事已经收好，明天再添新的一页。"
+      },
+      {
+        "id": "note_closing_05",
+        "text": "这封信没有大结尾，只有团团轻轻挥手。"
+      },
+      {
+        "id": "note_closing_06",
+        "text": "谢谢你听团团说完，今天就这样软软地结束吧。"
+      },
+      {
+        "id": "note_closing_07",
+        "text": "纸条折好放进口袋，想起它的时候随时可以打开。"
+      },
+      {
+        "id": "note_closing_08",
+        "text": "团团的放学日记暂时合上啦，晚安之前还可以见面。"
+      },
+      {
+        "id": "note_closing_new_001",
+        "text": "团团把笔放回笔袋啦，今天就先写到这里。"
+      },
+      {
+        "id": "note_closing_new_002",
+        "text": "书包已经收好，今天的小故事也整整齐齐地放好了。"
+      },
+      {
+        "id": "note_closing_new_003",
+        "text": "谢谢你读完团团的手记，剩下的时间我们慢慢过。"
+      },
+      {
+        "id": "note_closing_new_004",
+        "text": "团团合上本子，给今天留一个安静的句号。"
+      },
+      {
+        "id": "note_closing_new_005",
+        "text": "有空再来听团团讲新故事；现在先做你手边的事也好。"
+      },
+      {
+        "id": "note_closing_new_006",
+        "text": "这页先夹好书签，团团下次再从新的小事讲起。"
+      },
+      {
+        "id": "note_closing_new_007",
+        "text": "今天的日记不必写得很长，几件真实的小发现就够啦。"
+      },
+      {
+        "id": "note_closing_new_008",
+        "text": "团团挥挥手，祝你接下来的时间顺顺当当。"
+      },
+      {
+        "id": "note_closing_new_009",
+        "text": "我把纸条叠好放进书包，等你想看的时候再拿出来。"
+      },
+      {
+        "id": "note_closing_new_010",
+        "text": "晚些时候团团还会照常吃饭、画画和休息，明天见。"
+      }
     ]
   }
 }
