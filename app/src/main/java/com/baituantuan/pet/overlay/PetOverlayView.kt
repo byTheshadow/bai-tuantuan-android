@@ -29,6 +29,7 @@ import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserMood
 import com.baituantuan.pet.data.WeatherKind
 import com.baituantuan.pet.data.WeatherSnapshot
+import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -167,6 +168,16 @@ class PetOverlayView(
     private var poutShiftAnimator: ObjectAnimator? = null
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTask = Runnable { if (!moved) { longPressed = true; onLongPress() } }
+    private val idlePoseRefresh = object : Runnable {
+        override fun run() {
+            if (!isDraggingPet && !isDockedPose && !isHiddenToHandle &&
+                statusPanel.visibility != VISIBLE && System.currentTimeMillis() >= temporaryPoseUntilMs
+            ) {
+                setPoseForState(currentState)
+            }
+            scheduleNextIdlePoseRefresh()
+        }
+    }
     private val petImage = ImageView(context).apply {
         setImageResource(R.drawable.pet_standing_default)
         adjustViewBounds = true
@@ -910,7 +921,9 @@ class PetOverlayView(
     fun updateState(state: PetState) {
         currentState = state
         if (statusPanel.visibility == VISIBLE) bindStatus(state)
-        if (!isDraggingPet && (!isDockedPose || statusPanel.visibility == VISIBLE)) {
+        if (!isDraggingPet && System.currentTimeMillis() >= temporaryPoseUntilMs &&
+            (!isDockedPose || statusPanel.visibility == VISIBLE)
+        ) {
             setPoseForState(state)
         }
     }
@@ -950,7 +963,8 @@ class PetOverlayView(
             "birthday" -> R.drawable.pet_birthday
             "valentine" -> R.drawable.pet_valentine
             "angry" -> R.drawable.pet_angry
-            "school" -> R.drawable.pet_school
+            "school" -> schoolPoseDrawable()
+            "put_down" -> R.drawable.pet_bottom
             "coding" -> R.drawable.pet_coding
             "eating" -> R.drawable.pet_eating
             "drink" -> R.drawable.pet_drink
@@ -986,17 +1000,20 @@ class PetOverlayView(
         petImage.translationX = 0f
         petImage.setImageResource(poseForState(state))
     }
+    private fun schoolPoseDrawable(): Int =
+        if (Calendar.getInstance().get(Calendar.MINUTE) < 30) R.drawable.pet_school else R.drawable.pet_school_bag
+
     private fun poseForState(state: PetState): Int {
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val weatherPose = currentWeather.poseDrawableOrNull(hour)
         return when {
             hour in 0..6 || state.energy < 22 -> R.drawable.pet_very_sleepy
             state.energy < 30 || hour >= 23 -> R.drawable.pet_sleepy
             state.fullness < 35 -> R.drawable.pet_eating
             state.lonely >= 65 -> R.drawable.pet_aggrieved
-            weatherPose != null -> weatherPose
             state.energy in 30..45 -> R.drawable.pet_desk_rest
-            hour in 7..12 -> R.drawable.pet_school
+            hour in 7..12 -> schoolPoseDrawable()
+            weatherPose != null -> weatherPose
             hour in 13..18 -> R.drawable.pet_coding
             hour in 19..21 -> R.drawable.pet_reading
             state.mood >= 80 -> R.drawable.pet_happy
@@ -1032,6 +1049,22 @@ class PetOverlayView(
                 .setInterpolator(OvershootInterpolator(1.3f))
                 .start()
         }
+    }
+
+    private fun scheduleNextIdlePoseRefresh() {
+        handler.removeCallbacks(idlePoseRefresh)
+        val now = Calendar.getInstance()
+        val next = (now.clone() as Calendar).apply {
+            if (get(Calendar.MINUTE) < 30) {
+                set(Calendar.MINUTE, 30)
+            } else {
+                add(Calendar.HOUR_OF_DAY, 1)
+                set(Calendar.MINUTE, 0)
+            }
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        handler.postDelayed(idlePoseRefresh, (next.timeInMillis - now.timeInMillis).coerceAtLeast(1_000L))
     }
     private fun bubbleBackground() = GradientDrawable().apply {
         setColor(Color.WHITE)
@@ -1209,12 +1242,23 @@ class PetOverlayView(
                 }
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (!cancelled && !isDraggingPet) {
-                        setEdgePose(edge)
+                        isDockedPose = true
+                        showPoseFor("put_down", 1100L)
                     }
                 }
             })
             start()
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        scheduleNextIdlePoseRefresh()
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(idlePoseRefresh)
+        super.onDetachedFromWindow()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = handleTouchEvent(event)
