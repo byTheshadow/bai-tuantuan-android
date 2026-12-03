@@ -34,7 +34,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private class BoundedScrollView(context: Context) : ScrollView(context) {
-    private var maxHeightPx = (resources.displayMetrics.heightPixels * 0.52f).toInt().coerceAtLeast(320)
+    private var maxHeightPx = (resources.displayMetrics.heightPixels * 0.50f).toInt().coerceAtLeast(320)
 
     fun setMaxHeightPx(limitPx: Int) {
         val next = limitPx.coerceAtLeast(240)
@@ -45,15 +45,20 @@ private class BoundedScrollView(context: Context) : ScrollView(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val specMode = MeasureSpec.getMode(heightMeasureSpec)
-        val specSize = MeasureSpec.getSize(heightMeasureSpec)
-        val effectiveMax = if (specMode == MeasureSpec.UNSPECIFIED || specSize <= 0) {
-            maxHeightPx
-        } else {
-            min(maxHeightPx, specSize)
-        }
-        val capped = MeasureSpec.makeMeasureSpec(effectiveMax, MeasureSpec.AT_MOST)
+        val capped = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
         super.onMeasure(widthMeasureSpec, capped)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_MOVE) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        super.onTouchEvent(ev)
+        return true
     }
 }
 
@@ -557,7 +562,8 @@ class PetOverlayView(
         setOnClickListener { restoreFromHandle() }
     }
     private val statusPanel = BoundedScrollView(context).apply {
-        isVerticalScrollBarEnabled = false
+        isVerticalScrollBarEnabled = true
+        isScrollbarFadingEnabled = false
         clipChildren = true
         clipToPadding = true
         clipToOutline = true
@@ -597,7 +603,6 @@ class PetOverlayView(
         })
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
-        statusPanel.setOnClickListener { }
         speechBubble.setOnClickListener { }
         startBreathing()
         showBubble("团团在这里呢，等你来摸摸～", 3500L)
