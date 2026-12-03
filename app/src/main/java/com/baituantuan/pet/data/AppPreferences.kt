@@ -32,12 +32,17 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val lastInteraction = longPreferencesKey("last_interaction_at")
         val lastSimulatedAt = longPreferencesKey("last_loneliness_decay_at")
         val wakeUpTime = stringPreferencesKey("wake_up_time")
+        val proactiveRemindersEnabled = booleanPreferencesKey("proactive_reminders_enabled")
+        val morningReminderEnabled = booleanPreferencesKey("morning_reminder_enabled")
         val breakfastEnabled = booleanPreferencesKey("breakfast_enabled")
         val breakfastTime = stringPreferencesKey("breakfast_time")
         val lunchTime = stringPreferencesKey("lunch_time")
+        val lunchReminderEnabled = booleanPreferencesKey("lunch_reminder_enabled")
         val dinnerStart = stringPreferencesKey("dinner_start")
         val dinnerEnd = stringPreferencesKey("dinner_end")
+        val dinnerReminderEnabled = booleanPreferencesKey("dinner_reminder_enabled")
         val sleepTime = stringPreferencesKey("sleep_time")
+        val sleepReminderEnabled = booleanPreferencesKey("sleep_reminder_enabled")
         val lastProactiveReminder = stringPreferencesKey("last_proactive_reminder")
         val petSizePercent = intPreferencesKey("pet_size_percent")
         val weatherCity = stringPreferencesKey("weather_city")
@@ -162,24 +167,34 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val p = context.dataStore.data.first()
         return UserSchedule(
             wakeUpTime = p[Keys.wakeUpTime] ?: "07:00",
+            proactiveRemindersEnabled = p[Keys.proactiveRemindersEnabled] ?: true,
+            morningReminderEnabled = p[Keys.morningReminderEnabled] ?: true,
             breakfastReminderEnabled = p[Keys.breakfastEnabled] ?: false,
             breakfastReminderTime = p[Keys.breakfastTime],
             lunchTime = p[Keys.lunchTime] ?: "13:00",
+            lunchReminderEnabled = p[Keys.lunchReminderEnabled] ?: true,
             dinnerStart = p[Keys.dinnerStart] ?: "18:00",
             dinnerEnd = p[Keys.dinnerEnd] ?: "19:00",
-            expectedSleepTime = p[Keys.sleepTime] ?: "01:00"
+            dinnerReminderEnabled = p[Keys.dinnerReminderEnabled] ?: true,
+            expectedSleepTime = p[Keys.sleepTime] ?: "01:00",
+            sleepReminderEnabled = p[Keys.sleepReminderEnabled] ?: true
         )
     }
 
     override suspend fun saveSchedule(schedule: UserSchedule) {
         context.dataStore.edit { p ->
             p[Keys.wakeUpTime] = schedule.wakeUpTime
+            p[Keys.proactiveRemindersEnabled] = schedule.proactiveRemindersEnabled
+            p[Keys.morningReminderEnabled] = schedule.morningReminderEnabled
             p[Keys.breakfastEnabled] = schedule.breakfastReminderEnabled
             schedule.breakfastReminderTime?.let { p[Keys.breakfastTime] = it }
             p[Keys.lunchTime] = schedule.lunchTime
+            p[Keys.lunchReminderEnabled] = schedule.lunchReminderEnabled
             p[Keys.dinnerStart] = schedule.dinnerStart
             p[Keys.dinnerEnd] = schedule.dinnerEnd
+            p[Keys.dinnerReminderEnabled] = schedule.dinnerReminderEnabled
             p[Keys.sleepTime] = schedule.expectedSleepTime
+            p[Keys.sleepReminderEnabled] = schedule.sleepReminderEnabled
         }
     }
 

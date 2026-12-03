@@ -913,7 +913,7 @@ class MainActivity : ComponentActivity() {
                                                 color = InkMain
                                             )
                                             Text(
-                                                text = "调整起床、饭点与早餐提醒",
+                                                text = "调整作息与定时提醒",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = InkSub
                                             )

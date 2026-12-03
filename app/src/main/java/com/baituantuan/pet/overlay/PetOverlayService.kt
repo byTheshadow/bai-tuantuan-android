@@ -319,6 +319,7 @@ class PetOverlayService : Service() {
         if (hour in 2..6) return
         scope.launch {
             val schedule = prefs.readSchedule()
+            if (!schedule.proactiveRemindersEnabled) return@launch
             val trigger = matchingTrigger(schedule)
             if (trigger != null) {
                 val key = "${dateKey()}_${SimpleDateFormat("HH:mm", Locale.US).format(Date())}_$trigger"
@@ -342,11 +343,11 @@ class PetOverlayService : Service() {
     private fun matchingTrigger(schedule: com.baituantuan.pet.data.UserSchedule): String? {
         val now = SimpleDateFormat("HH:mm", Locale.US).format(Date())
         return when {
-            now == schedule.wakeUpTime -> "morning"
+            schedule.morningReminderEnabled && now == schedule.wakeUpTime -> "morning"
             schedule.breakfastReminderEnabled && now == schedule.breakfastReminderTime -> "breakfast"
-            now == schedule.lunchTime -> "meal"
-            now == schedule.dinnerStart -> "meal"
-            now == schedule.expectedSleepTime -> "sleep"
+            schedule.lunchReminderEnabled && now == schedule.lunchTime -> "meal"
+            schedule.dinnerReminderEnabled && now == schedule.dinnerStart -> "meal"
+            schedule.sleepReminderEnabled && now == schedule.expectedSleepTime -> "sleep"
             else -> null
         }
     }
@@ -363,15 +364,17 @@ class PetOverlayService : Service() {
         handler.removeCallbacks(reminderCheck)
         scope.launch {
             val schedule = AppPreferences(this@PetOverlayService).readSchedule()
+            if (!schedule.proactiveRemindersEnabled) return@launch
             val now = Calendar.getInstance()
             val candidates = listOfNotNull(
-                nextOccurrence(schedule.wakeUpTime, now),
+                if (schedule.morningReminderEnabled) nextOccurrence(schedule.wakeUpTime, now) else null,
                 if (schedule.breakfastReminderEnabled) schedule.breakfastReminderTime?.let { nextOccurrence(it, now) } else null,
-                nextOccurrence(schedule.lunchTime, now),
-                nextOccurrence(schedule.dinnerStart, now),
-                nextOccurrence(schedule.expectedSleepTime, now)
+                if (schedule.lunchReminderEnabled) nextOccurrence(schedule.lunchTime, now) else null,
+                if (schedule.dinnerReminderEnabled) nextOccurrence(schedule.dinnerStart, now) else null,
+                if (schedule.sleepReminderEnabled) nextOccurrence(schedule.expectedSleepTime, now) else null
             )
-            val delay = candidates.minOrNull()?.let { (it - System.currentTimeMillis()).coerceAtLeast(1_000L) } ?: 3_600_000L
+            val next = candidates.minOrNull() ?: return@launch
+            val delay = (next - System.currentTimeMillis()).coerceAtLeast(1_000L)
             handler.postDelayed(reminderCheck, delay)
         }
     }

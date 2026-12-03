@@ -23,12 +23,17 @@ data class QuietHoursConfig(
 
 data class UserSchedule(
     val wakeUpTime: String = "07:00",
+    val proactiveRemindersEnabled: Boolean = true,
+    val morningReminderEnabled: Boolean = true,
     val breakfastReminderEnabled: Boolean = false,
     val breakfastReminderTime: String? = null,
     val lunchTime: String = "13:00",
+    val lunchReminderEnabled: Boolean = true,
     val dinnerStart: String = "18:00",
     val dinnerEnd: String = "19:00",
+    val dinnerReminderEnabled: Boolean = true,
     val expectedSleepTime: String = "01:00",
+    val sleepReminderEnabled: Boolean = true,
     val quietHours: QuietHoursConfig = QuietHoursConfig()
 )
 

@@ -376,48 +376,61 @@ fun SettingsScreen(
             color = Color(0xFFFFF7FA),
             border = BorderStroke(1.dp, Color(0x40F2729F))
         ) {
-            Row(
+            Column(
                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "🥐  早餐提醒",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = SettingsInk
-                    )
-                    Text(
-                        text = if (current.breakfastReminderEnabled) {
-                            "到点轻轻提醒你吃早餐"
-                        } else {
-                            "团团自己吃，不打扰你"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SettingsSub
-                    )
-                }
-                Switch(
+                ReminderSwitchRow(
+                    title = "🔔  定时提醒总开关",
+                    description = if (current.proactiveRemindersEnabled) "按下面的开关选择团团何时提醒你" else "已暂停早安、三餐和睡前提醒，主动互动仍可回应",
+                    checked = current.proactiveRemindersEnabled,
+                    onCheckedChange = { current = current.copy(proactiveRemindersEnabled = it) }
+                )
+                HorizontalDivider(color = Color(0x1FF2729F))
+                ReminderSwitchRow(
+                    title = "🌤  早安问候",
+                    description = "在设定的起床时间问候你",
+                    checked = current.morningReminderEnabled,
+                    enabled = current.proactiveRemindersEnabled,
+                    onCheckedChange = { current = current.copy(morningReminderEnabled = it) }
+                )
+                ReminderSwitchRow(
+                    title = "🥐  早餐提醒",
+                    description = if (current.breakfastReminderEnabled) "到点轻轻提醒你吃早餐" else "团团自己吃，不打扰你",
                     checked = current.breakfastReminderEnabled,
+                    enabled = current.proactiveRemindersEnabled,
                     onCheckedChange = {
                         current = current.copy(
                             breakfastReminderEnabled = it,
                             breakfastReminderTime = if (it) (current.breakfastReminderTime ?: "08:00") else null
                         )
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = SettingsPink,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Color(0xFFD5DCEE),
-                        uncheckedBorderColor = Color.Transparent
-                    )
+                    }
+                )
+                ReminderSwitchRow(
+                    title = "🍚  午饭提醒",
+                    description = "在设定的午饭时间提醒你",
+                    checked = current.lunchReminderEnabled,
+                    enabled = current.proactiveRemindersEnabled,
+                    onCheckedChange = { current = current.copy(lunchReminderEnabled = it) }
+                )
+                ReminderSwitchRow(
+                    title = "🍱  晚饭提醒",
+                    description = "在设定的晚饭开始时间提醒你",
+                    checked = current.dinnerReminderEnabled,
+                    enabled = current.proactiveRemindersEnabled,
+                    onCheckedChange = { current = current.copy(dinnerReminderEnabled = it) }
+                )
+                ReminderSwitchRow(
+                    title = "🌙  睡前提醒",
+                    description = "在设定的睡觉时间提醒你",
+                    checked = current.sleepReminderEnabled,
+                    enabled = current.proactiveRemindersEnabled,
+                    onCheckedChange = { current = current.copy(sleepReminderEnabled = it) }
                 )
             }
         }
 
-        if (current.breakfastReminderEnabled) {
+        if (current.proactiveRemindersEnabled && current.breakfastReminderEnabled) {
             ScheduleEditor("🥐  早餐时间", current.breakfastReminderTime ?: "08:00") {
                 current = current.copy(breakfastReminderTime = it)
             }
@@ -440,6 +453,47 @@ fun SettingsScreen(
                 color = Color.White
             )
         }
+    }
+}
+
+@Composable
+private fun ReminderSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) SettingsInk else SettingsSub
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelSmall,
+                color = SettingsSub
+            )
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = SettingsPink,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0xFFD5DCEE),
+                uncheckedBorderColor = Color.Transparent
+            )
+        )
     }
 }
 
