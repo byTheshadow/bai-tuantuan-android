@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.AfterSchoolNote
+import com.baituantuan.pet.data.AfterSchoolNoteRepository
 import com.baituantuan.pet.data.LightDayStore
 import com.baituantuan.pet.data.LightDayWeeklyStatus
 import com.baituantuan.pet.data.MemoryBookStats
@@ -58,6 +60,7 @@ import com.baituantuan.pet.game.CatchStarsScreen
 import com.baituantuan.pet.game.RockPaperScissorsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.LightDayDialog
+import com.baituantuan.pet.ui.AfterSchoolNoteDialog
 import com.baituantuan.pet.ui.MemoryBookDialog
 import com.baituantuan.pet.ui.PetStatusPanel
 import com.baituantuan.pet.ui.SettingsScreen
@@ -66,6 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 private val InkMain = Color(0xFF2E3A6B)
 private val InkSub = Color(0xFF6E7B9F)
@@ -136,6 +140,7 @@ class MainActivity : ComponentActivity() {
         var soundEnabled by remember { mutableStateOf(true) }
         var hapticEnabled by remember { mutableStateOf(true) }
         var showMemoryBook by remember { mutableStateOf(false) }
+        var schoolNote by remember { mutableStateOf<AfterSchoolNote?>(null) }
         var memoryStats by remember { mutableStateOf(MemoryBookStats()) }
         var showWelcomeLetter by remember { mutableStateOf(false) }
 
@@ -728,6 +733,33 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        // 5.4 放学小纸条：用户主动打开，不触发主动提醒
+                        Surface(
+                            onClick = {
+                                schoolNote = AfterSchoolNoteRepository(applicationContext).noteFor(LocalDate.now())
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color(0xFFFFFDF7),
+                            border = BorderStroke(1.2.dp, Color.White),
+                            shadowElevation = 4.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFF8F2), Color(0xFFFFF1F6))))
+                                    .padding(horizontal = 15.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text("📮", fontSize = 22.sp)
+                                Column {
+                                    Text("放学小纸条", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkMain)
+                                    Text("看看团团今天的在校小日记", style = MaterialTheme.typography.labelSmall, color = InkSub)
+                                }
+                            }
+                        }
+
                         // 5.5 团团的小手账入口条
                         Surface(
                             onClick = {
@@ -1145,6 +1177,10 @@ class MainActivity : ComponentActivity() {
                         daysUntilBirthday = specialDayConfig.daysUntilBirthday(),
                         onDismiss = { showMemoryBook = false }
                     )
+                }
+
+                schoolNote?.let { note ->
+                    AfterSchoolNoteDialog(note = note, userName = name, onDismiss = { schoolNote = null })
                 }
 
                 if (showWelcomeLetter) {
