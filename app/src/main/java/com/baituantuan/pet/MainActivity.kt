@@ -60,6 +60,7 @@ import com.baituantuan.pet.ui.LightDayDialog
 import com.baituantuan.pet.ui.MemoryBookDialog
 import com.baituantuan.pet.ui.PetStatusPanel
 import com.baituantuan.pet.ui.SettingsScreen
+import com.baituantuan.pet.ui.WelcomeLetterDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -128,6 +129,7 @@ class MainActivity : ComponentActivity() {
         var hapticEnabled by remember { mutableStateOf(true) }
         var showMemoryBook by remember { mutableStateOf(false) }
         var memoryStats by remember { mutableStateOf(MemoryBookStats()) }
+        var showWelcomeLetter by remember { mutableStateOf(false) }
 
         // 主界面点击白团团的小互动
         var heroTapCount by remember { mutableIntStateOf(0) }
@@ -199,6 +201,9 @@ class MainActivity : ComponentActivity() {
             hapticEnabled = prefs.readHapticEnabled()
             feedback.soundEnabled = soundEnabled
             memoryStats = prefs.readMemoryBookStats()
+            if (!prefs.readWelcomeLetterSeen()) {
+                showWelcomeLetter = true
+            }
             if (loadedRest.shouldCongratulateNow(respectQuietHours = false)) {
                 val today = loadedRest.todayKey()
                 prefs.markRestDayCongratulated(today)
@@ -1047,6 +1052,16 @@ class MainActivity : ComponentActivity() {
                         userName = name,
                         daysUntilBirthday = specialDayConfig.daysUntilBirthday(),
                         onDismiss = { showMemoryBook = false }
+                    )
+                }
+
+                if (showWelcomeLetter) {
+                    WelcomeLetterDialog(
+                        userName = name,
+                        onAccept = {
+                            showWelcomeLetter = false
+                            lifecycleScope.launch { prefs.markWelcomeLetterSeen() }
+                        }
                     )
                 }
             }

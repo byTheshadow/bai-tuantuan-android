@@ -58,6 +58,7 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val totalLightDayCount = intPreferencesKey("memory_total_light_day_count")
         val birthdayMd = stringPreferencesKey("special_birthday_md")
         val specialLastCelebratedDate = stringPreferencesKey("special_last_celebrated_date")
+        val welcomeLetterSeen = booleanPreferencesKey("welcome_letter_seen")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -328,6 +329,11 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         context.dataStore.edit { p ->
             p[Keys.specialLastCelebratedDate] = dateKey
         }
+    }
+
+    suspend fun readWelcomeLetterSeen(): Boolean = context.dataStore.data.first()[Keys.welcomeLetterSeen] ?: false
+    suspend fun markWelcomeLetterSeen() {
+        context.dataStore.edit { it[Keys.welcomeLetterSeen] = true }
     }
 
     private fun computeDaysTogether(firstMetDate: String, todayDate: String): Int {

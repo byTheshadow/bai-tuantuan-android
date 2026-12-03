@@ -138,6 +138,7 @@ class PetOverlayView(
     private var bubbleToken = 0
     private var temporaryPoseUntilMs = 0L
     private var hapticEnabled = true
+    private var isHiddenToHandle = false
     private val defaultBubbleDurationMs = 3200L
     private var snapAnimator: ValueAnimator? = null
     private var poutRotAnimator: ObjectAnimator? = null
@@ -486,6 +487,35 @@ class PetOverlayView(
                 onOpenLightDay()
             }
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
+
+        addView(TextView(context).apply {
+            text = "🙈  先躲到屏幕边"
+            setTextColor(Color.rgb(110, 123, 159))
+            textSize = 12.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            includeFontPadding = false
+            minHeight = dp(34)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(Color.rgb(245, 248, 255), dpF(14f), Color.rgb(212, 224, 246), dp(1))
+            setOnClickListener { hideToHandle() }
+        }, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(8) })
+    }
+    private val hideHandle = TextView(context).apply {
+        text = "☁\n‹"
+        setTextColor(Color.rgb(62, 76, 112))
+        textSize = 12f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = true
+        alpha = 0.84f
+        elevation = dpF(6f)
+        contentDescription = "点击唤回白团团"
+        visibility = GONE
+        setOnClickListener { restoreFromHandle() }
     }
     private val statusPanel = BoundedScrollView(context).apply {
         isVerticalScrollBarEnabled = false
@@ -517,6 +547,10 @@ class PetOverlayView(
             leftMargin = dp(4)
             rightMargin = dp(4)
             topMargin = petSizePx + dp(46)
+        })
+        addView(hideHandle, LayoutParams(dp(28), dp(64)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            topMargin = dp(42)
         })
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
@@ -674,6 +708,53 @@ class PetOverlayView(
             setEdgePose(dockedEdge)
         }
     }
+    fun hideToHandle() {
+        isHiddenToHandle = true
+        foodDrawer.visibility = GONE
+        statusPanel.visibility = GONE
+        speechBubble.visibility = GONE
+        petHolder.visibility = GONE
+        val dockLeft = dockedEdge == 0
+        val r = dpF(16f)
+        hideHandle.text = if (dockLeft) "☁\n›" else "☁\n‹"
+        hideHandle.background = GradientDrawable().apply {
+            setColor(Color.rgb(238, 246, 255))
+            cornerRadii = if (dockLeft) {
+                floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            } else {
+                floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+            }
+            setStroke(dp(1), Color.rgb(188, 214, 246))
+        }
+        (hideHandle.layoutParams as? LayoutParams)?.let {
+            it.gravity = Gravity.TOP or if (dockLeft) Gravity.START else Gravity.END
+            hideHandle.layoutParams = it
+        }
+        hideHandle.visibility = VISIBLE
+        val params = layoutParams as? WindowManager.LayoutParams ?: return
+        val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val screenWidth = resources.displayMetrics.widthPixels
+        val handleW = dp(30)
+        params.gravity = Gravity.TOP or Gravity.START
+        params.width = handleW
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        params.x = if (dockLeft) 0 else (screenWidth - handleW).coerceAtLeast(0)
+        runCatching { manager.updateViewLayout(this, params) }
+    }
+    fun restoreFromHandle() {
+        if (!isHiddenToHandle) return
+        isHiddenToHandle = false
+        hideHandle.visibility = GONE
+        petHolder.visibility = VISIBLE
+        syncWindowBounds(expanded = false)
+        if (isDockedPose) {
+            setEdgePose(dockedEdge)
+        } else {
+            setPoseForState(currentState)
+        }
+        squish()
+        showBubble("嘿嘿，团团回来陪你啦～", 2600L)
+    }
     private fun collapsedWindowWidth() = max(petSizePx + dp(20), dp(180))
     private fun expandedWindowWidth() = panelWidth + dp(12)
     private fun bottomSnapY(screenHeight: Int) = (screenHeight - dp(42) - petSizePx + (petSizePx * 0.08f).toInt()).coerceAtLeast(0)
@@ -718,6 +799,7 @@ class PetOverlayView(
     }
     fun showMoodSaved(message: String) { showBubble(message); bounce() }
     fun showBubble(text: String, durationMs: Long = defaultBubbleDurationMs) {
+        if (isHiddenToHandle) return
         val token = ++bubbleToken
         speechBubble.animate().cancel()
         speechBubble.text = text
