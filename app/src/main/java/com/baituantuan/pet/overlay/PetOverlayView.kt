@@ -34,9 +34,25 @@ import kotlin.math.max
 import kotlin.math.min
 
 private class BoundedScrollView(context: Context) : ScrollView(context) {
-    private val maxHeightPx = (resources.displayMetrics.heightPixels * 0.62f).toInt().coerceAtLeast(360)
+    private var maxHeightPx = (resources.displayMetrics.heightPixels * 0.52f).toInt().coerceAtLeast(320)
+
+    fun setMaxHeightPx(limitPx: Int) {
+        val next = limitPx.coerceAtLeast(240)
+        if (next != maxHeightPx) {
+            maxHeightPx = next
+            requestLayout()
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val capped = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
+        val specMode = MeasureSpec.getMode(heightMeasureSpec)
+        val specSize = MeasureSpec.getSize(heightMeasureSpec)
+        val effectiveMax = if (specMode == MeasureSpec.UNSPECIFIED || specSize <= 0) {
+            maxHeightPx
+        } else {
+            min(maxHeightPx, specSize)
+        }
+        val capped = MeasureSpec.makeMeasureSpec(effectiveMax, MeasureSpec.AT_MOST)
         super.onMeasure(widthMeasureSpec, capped)
     }
 }
@@ -116,6 +132,7 @@ class PetOverlayView(
     private val onPatHead: () -> Unit,
     private val onSizeChanged: (Int) -> Unit,
     private val onPlayCatchStars: () -> Unit = {},
+    private val onPlayRps: () -> Unit = {},
     private val onFeedFood: (PetFood) -> Unit = {},
     private val onOpenLightDay: () -> Unit = {}
 ) : FrameLayout(context) {
@@ -450,24 +467,46 @@ class PetOverlayView(
         }
         addView(sizeCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
 
-        // 6. 接住星星小游戏入口按钮
-        addView(TextView(context).apply {
-            text = "★  和团团玩：接住星星"
-            setTextColor(Color.rgb(98, 92, 184))
-            textSize = 13.5f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            includeFontPadding = false
-            minHeight = dp(38)
-            setPadding(dp(12), 0, dp(12), 0)
-            background = rounded(Color.rgb(241, 236, 255), dpF(16f), Color.rgb(212, 202, 245), dp(1))
-            setOnClickListener {
-                hideStatus()
-                onPlayCatchStars()
-            }
-        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
+        // 6. 小游戏双列入口按钮（接住星星 + 和团团猜拳）
+        val gamesRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(TextView(context).apply {
+                text = "★ 接住星星"
+                setTextColor(Color.rgb(98, 92, 184))
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                includeFontPadding = false
+                minHeight = dp(38)
+                setPadding(dp(8), 0, dp(8), 0)
+                background = rounded(Color.rgb(241, 236, 255), dpF(16f), Color.rgb(212, 202, 245), dp(1))
+                setOnClickListener {
+                    hideStatus()
+                    onPlayCatchStars()
+                }
+            }, LinearLayout.LayoutParams(0, dp(38), 1f))
+
+            addView(TextView(context).apply {
+                text = "✊ 和团团猜拳"
+                setTextColor(Color.rgb(242, 114, 159))
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                includeFontPadding = false
+                minHeight = dp(38)
+                setPadding(dp(8), 0, dp(8), 0)
+                background = rounded(Color.rgb(255, 240, 246), dpF(16f), Color.rgb(255, 205, 224), dp(1))
+                setOnClickListener {
+                    hideStatus()
+                    onPlayRps()
+                }
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(8) })
+        }
+        addView(gamesRow, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
 
         // 7. 随机轻松日入口按钮（仅由用户主动点击，每周最多 2 次）
         addView(TextView(context).apply {
@@ -519,6 +558,10 @@ class PetOverlayView(
     }
     private val statusPanel = BoundedScrollView(context).apply {
         isVerticalScrollBarEnabled = false
+        clipChildren = true
+        clipToPadding = true
+        clipToOutline = true
+        overScrollMode = View.OVER_SCROLL_NEVER
         background = rounded(Color.WHITE, dpF(26f), Color.rgb(198, 221, 246), dp(2))
         elevation = dpF(12f)
         visibility = GONE
@@ -683,6 +726,7 @@ class PetOverlayView(
         petHolder.scaleX = 1f
         petImage.setImageResource(poseForState(state))
         statusPanel.visibility = VISIBLE
+        statusPanel.post { statusPanel.scrollTo(0, 0) }
         statusPanel.alpha = 0f
         statusPanel.translationY = -dpF(10f)
         statusPanel.animate().alpha(1f).translationY(0f).setDuration(200L).setInterpolator(DecelerateInterpolator()).start()
@@ -774,6 +818,21 @@ class PetOverlayView(
             speechBubble.layoutParams = it
         }
     }
+    private fun bottomSafeInsetPx(): Int {
+        val insets = rootWindowInsets
+        val systemBottom = if (insets != null) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+        } else {
+            dp(24)
+        }
+        return max(systemBottom, dp(16)) + dp(20)
+    }
+
     private fun syncWindowBounds(expanded: Boolean) {
         val params = layoutParams as? WindowManager.LayoutParams ?: return
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -789,8 +848,16 @@ class PetOverlayView(
             else -> ((screenWidth - targetWidth) / 2).coerceAtLeast(0)
         }
         if (expanded) {
-            val maxY = (screenHeight * 0.28f).toInt().coerceAtLeast(dp(24))
-            if (params.y > maxY) params.y = maxY
+            val panelTopMargin = petSizePx + dp(46)
+            val bottomSafe = bottomSafeInsetPx()
+            val topSafe = dp(12)
+            val minPanelHeight = dp(220)
+            val maxYBySpace = (screenHeight - bottomSafe - panelTopMargin - minPanelHeight).coerceAtLeast(topSafe)
+            val maxY = min((screenHeight * 0.22f).toInt().coerceAtLeast(topSafe), maxYBySpace)
+            params.y = params.y.coerceIn(topSafe, maxY)
+            val availablePanelHeight = (screenHeight - params.y - panelTopMargin - bottomSafe)
+                .coerceIn(dp(180), (screenHeight * 0.56f).toInt().coerceAtLeast(dp(240)))
+            statusPanel.setMaxHeightPx(availablePanelHeight)
         } else if (dockedEdge == 2) {
             params.y = bottomSnapY(screenHeight)
         }

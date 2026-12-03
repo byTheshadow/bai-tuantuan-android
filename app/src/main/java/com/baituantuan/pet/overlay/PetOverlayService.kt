@@ -200,6 +200,12 @@ class PetOverlayService : Service() {
                 putExtra(MainActivity.EXTRA_OPEN_GAME, true)
             }
             startActivity(gameIntent)
+        }, onPlayRps = {
+            val rpsIntent = Intent(this@PetOverlayService, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_RPS_GAME, true)
+            }
+            startActivity(rpsIntent)
         }, onFeedFood = { food ->
             tapGeneration += 1
             val wasAngry = System.currentTimeMillis() < angryUntilMs

@@ -55,6 +55,7 @@ import com.baituantuan.pet.data.WeatherService
 import com.baituantuan.pet.data.WeatherSnapshot
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
 import com.baituantuan.pet.game.CatchStarsScreen
+import com.baituantuan.pet.game.RockPaperScissorsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.LightDayDialog
 import com.baituantuan.pet.ui.MemoryBookDialog
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_PANEL = "open_pet_panel"
         const val EXTRA_OPEN_GAME = "open_catch_stars_game"
+        const val EXTRA_OPEN_RPS_GAME = "open_rps_game"
         const val EXTRA_OPEN_LIGHT_DAY = "open_light_day"
     }
 
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private var waitingForOverlayPermission = false
     private var overlayRunning by mutableStateOf(PetOverlayService.isRunning)
     private var openGameTrigger by mutableIntStateOf(0)
+    private var openRpsGameTrigger by mutableIntStateOf(0)
     private var openLightDayTrigger by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +98,10 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
             openGameTrigger += 1
             intent.removeExtra(EXTRA_OPEN_GAME)
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_RPS_GAME, false)) {
+            openRpsGameTrigger += 1
+            intent.removeExtra(EXTRA_OPEN_RPS_GAME)
         }
         if (intent.getBooleanExtra(EXTRA_OPEN_LIGHT_DAY, false)) {
             openLightDayTrigger += 1
@@ -113,6 +120,7 @@ class MainActivity : ComponentActivity() {
         var petState by remember { mutableStateOf(PetState()) }
         var showPanel by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) }
         var showGame by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) }
+        var showRpsGame by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_RPS_GAME, false)) }
         var showLightDay by remember { mutableStateOf(false) }
         var lightDayStatus by remember { mutableStateOf<LightDayWeeklyStatus?>(null) }
         var remainingLightDays by remember { mutableIntStateOf(LightDayStore.MAX_PER_WEEK) }
@@ -159,6 +167,12 @@ class MainActivity : ComponentActivity() {
             if (openGameTrigger > 0) {
                 petState = prefs.readPetState()
                 showGame = true
+            }
+        }
+        LaunchedEffect(openRpsGameTrigger) {
+            if (openRpsGameTrigger > 0) {
+                petState = prefs.readPetState()
+                showRpsGame = true
             }
         }
         LaunchedEffect(openLightDayTrigger) {
@@ -654,6 +668,66 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // 5.2 和团团猜拳小游戏入口条
+                        Surface(
+                            onClick = { showRpsGame = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color(0xFFFFF8FB),
+                            border = BorderStroke(1.2.dp, Color.White),
+                            shadowElevation = 4.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFF3F8), Color(0xFFF6F2FF))))
+                                    .padding(horizontal = 15.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(Color.White),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("✊", fontSize = 18.sp)
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "和团团猜拳",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkMain
+                                        )
+                                        Text(
+                                            text = "30 秒轻松解压 · 石头剪刀布比默契",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkSub
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, Color(0xFFFFD1E3))
+                                ) {
+                                    Text(
+                                        text = "来一局 →",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PinkMain
+                                    )
+                                }
+                            }
+                        }
+
                         // 5.5 团团的小手账入口条
                         Surface(
                             onClick = {
@@ -1021,6 +1095,24 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                if (showRpsGame) {
+                    RockPaperScissorsScreen(
+                        soundEnabled = soundEnabled,
+                        onFinished = { reward ->
+                            lifecycleScope.launch {
+                                val latest = prefs.readPetState()
+                                val updatedBase = latest.copy(
+                                    mood = (latest.mood + reward.moodDelta).coerceIn(PetStateEngine.MIN_MOOD, 100),
+                                    lonely = (latest.lonely - 12).coerceAtLeast(0),
+                                    lastInteractionAt = System.currentTimeMillis()
+                                )
+                                petState = prefs.savePetStateWithIntimacyGain(updatedBase, reward.intimacyDelta)
+                            }
+                        },
+                        onDismiss = { showRpsGame = false }
+                    )
+                }
+
                 val currentLightDay = lightDayStatus
                 if (showLightDay && currentLightDay != null) {
                     LightDayDialog(
@@ -1198,6 +1290,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
             openGameTrigger += 1
             intent.removeExtra(EXTRA_OPEN_GAME)
+        } else if (intent.getBooleanExtra(EXTRA_OPEN_RPS_GAME, false)) {
+            openRpsGameTrigger += 1
+            intent.removeExtra(EXTRA_OPEN_RPS_GAME)
         } else if (intent.getBooleanExtra(EXTRA_OPEN_LIGHT_DAY, false)) {
             openLightDayTrigger += 1
             intent.removeExtra(EXTRA_OPEN_LIGHT_DAY)
