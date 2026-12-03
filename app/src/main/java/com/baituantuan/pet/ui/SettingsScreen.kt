@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.RestDayConfig
+import com.baituantuan.pet.data.SpecialDayConfig
 import com.baituantuan.pet.data.UserSchedule
 
 private val SettingsInk = Color(0xFF2E3A6B)
@@ -35,6 +36,8 @@ fun SettingsScreen(
     onSaveWeatherCity: (String) -> Unit = {},
     restDayConfig: RestDayConfig = RestDayConfig(),
     onSaveRestDayConfig: (RestDayConfig) -> Unit = {},
+    specialDayConfig: SpecialDayConfig = SpecialDayConfig(),
+    onSaveBirthday: (String) -> Unit = {},
     soundEnabled: Boolean = true,
     onToggleSound: (Boolean) -> Unit = {},
     hapticEnabled: Boolean = true,
@@ -45,6 +48,7 @@ fun SettingsScreen(
     var cityInput by remember(weatherCity) { mutableStateOf(weatherCity) }
     var weeklyRestDays by remember(restDayConfig) { mutableStateOf(restDayConfig.weeklyDays) }
     var customRestDates by remember(restDayConfig) { mutableStateOf(restDayConfig.customDatesRaw) }
+    var birthdayInput by remember(specialDayConfig) { mutableStateOf(specialDayConfig.birthdayMd) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -215,6 +219,70 @@ fun SettingsScreen(
                 )
                 Text(
                     text = previewConfig.summaryText(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SettingsSub
+                )
+            }
+        }
+
+        // 生日 / 情人节特别彩蛋卡片
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFFFF5FA),
+            border = BorderStroke(1.dp, Color(0x45F2729F))
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "🎂  团团想记住你的生日",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = SettingsInk
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = birthdayInput,
+                        onValueChange = { birthdayInput = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("如：05-20 或 5月20日（留空关闭）", color = SettingsSub) },
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = SettingsInk,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = SettingsPink,
+                            unfocusedBorderColor = Color(0x40F2729F),
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SettingsPink)
+                            .clickable { onSaveBirthday(birthdayInput.trim()) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "记住生日",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+                Text(
+                    text = specialDayConfig.summaryText(),
                     style = MaterialTheme.typography.labelSmall,
                     color = SettingsSub
                 )

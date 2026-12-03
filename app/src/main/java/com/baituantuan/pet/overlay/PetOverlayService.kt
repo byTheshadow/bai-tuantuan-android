@@ -173,16 +173,23 @@ class PetOverlayService : Service() {
                     lastInteractionAt = System.currentTimeMillis()
                 )
                 val next = prefs.savePetStateWithIntimacyGain(baseNext, 2)
-                val bubbleText = if (wasAngry) {
-                    "哼……好吧，摸摸头这么舒服，那团团就原谅你啦～"
-                } else {
-                    line?.text ?: "呼噜……摸摸头的感觉好安心呀"
+                prefs.recordPatHeadMemory()
+                val patCount = prefs.readMemoryBookStats().totalPatCount
+                val giveFlower = !wasAngry && next.intimacy >= 50 && patCount % 3 == 0
+                val bubbleText = when {
+                    wasAngry -> "哼……好吧，摸摸头这么舒服，那团团就原谅你啦～"
+                    giveFlower -> "💐 送你一朵今天偷偷摘的小花，谢谢你一直陪着团团呀～"
+                    else -> line?.text ?: "呼噜……摸摸头的感觉好安心呀"
                 }
                 android.os.Handler(mainLooper).post {
                     feedback.play("pat_head")
                     overlayView?.calmDownFromAngry()
                     overlayView?.updateState(next)
-                    val patPose = if (!wasAngry && next.intimacy >= 30) "shy" else "pat_head"
+                    val patPose = when {
+                        giveFlower -> "flower"
+                        !wasAngry && next.intimacy >= 30 -> "shy"
+                        else -> "pat_head"
+                    }
                     overlayView?.showPoseFor(patPose)
                     overlayView?.showBubble(bubbleText)
                 }
@@ -204,6 +211,7 @@ class PetOverlayService : Service() {
                 val state = prefs.readPetState()
                 val outcome = PetStateEngine.applyFeed(state, food)
                 val next = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
+                prefs.recordFeedMemory()
                 val feedLine = if (!outcome.alreadyFull && (0..2).random() == 0) speech.choose("feed", next, true)?.text else null
                 val bubbleText = if (wasAngry) {
                     "唔，看在你给团团${food.label.substringAfter(' ')}的份上，不生气啦！"
@@ -228,17 +236,26 @@ class PetOverlayService : Service() {
         scope.launch {
             val percent = prefs.readPetSizePercent()
             val state = prefs.readPetState()
+            val specialConfig = prefs.readSpecialDayConfig()
             val restConfig = prefs.readRestDayConfig()
             val userName = prefs.readUserName()
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val shouldCongratulate = restConfig.shouldCongratulateNow(respectQuietHours = true)
-            if (shouldCongratulate) {
+            val specialKind = specialConfig.activeKind()
+            val shouldCelebrateSpecial = specialConfig.shouldCelebrateNow(respectQuietHours = true)
+            val shouldCongratulate = !shouldCelebrateSpecial && restConfig.shouldCongratulateNow(respectQuietHours = true)
+            if (shouldCelebrateSpecial) {
+                prefs.markSpecialDayCelebrated(specialConfig.todayKey())
+            } else if (shouldCongratulate) {
                 prefs.markRestDayCongratulated(restConfig.todayKey())
             }
             android.os.Handler(mainLooper).post {
                 overlayView?.setPetSize(percent)
                 overlayView?.updateState(state)
-                if (shouldCongratulate) {
+                if (shouldCelebrateSpecial) {
+                    val pose = specialConfig.poseAction(specialKind) ?: "excited"
+                    overlayView?.showPoseFor(pose, 5500L)
+                    overlayView?.showBubble(specialConfig.celebrationLine(userName, specialKind), 5500L)
+                } else if (shouldCongratulate) {
                     overlayView?.showPoseFor("excited", 5200L)
                     overlayView?.showBubble(restConfig.congratulationLine(userName), 5200L)
                 } else if (hour in 7..22 && state.energy >= 30) {

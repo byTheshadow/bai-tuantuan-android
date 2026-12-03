@@ -792,6 +792,9 @@ class PetOverlayView(
             "hug_leg" -> R.drawable.pet_hug_leg
             "curious" -> R.drawable.pet_curious
             "excited" -> R.drawable.pet_excited
+            "flower" -> R.drawable.pet_flower
+            "birthday" -> R.drawable.pet_birthday
+            "valentine" -> R.drawable.pet_valentine
             "angry" -> R.drawable.pet_angry
             "school" -> R.drawable.pet_school
             "coding" -> R.drawable.pet_coding

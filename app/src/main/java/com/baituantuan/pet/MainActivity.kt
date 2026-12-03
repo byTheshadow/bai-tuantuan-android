@@ -43,10 +43,13 @@ import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
 import com.baituantuan.pet.data.LightDayStore
 import com.baituantuan.pet.data.LightDayWeeklyStatus
+import com.baituantuan.pet.data.MemoryBookStats
 import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.RestDayConfig
+import com.baituantuan.pet.data.SpecialDayConfig
+import com.baituantuan.pet.data.SpecialDayKind
 import com.baituantuan.pet.data.UserSchedule
 import com.baituantuan.pet.data.WeatherService
 import com.baituantuan.pet.data.WeatherSnapshot
@@ -54,6 +57,7 @@ import com.baituantuan.pet.engine.AndroidFeedbackPlayer
 import com.baituantuan.pet.game.CatchStarsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.LightDayDialog
+import com.baituantuan.pet.ui.MemoryBookDialog
 import com.baituantuan.pet.ui.PetStatusPanel
 import com.baituantuan.pet.ui.SettingsScreen
 import kotlinx.coroutines.Dispatchers
@@ -117,8 +121,13 @@ class MainActivity : ComponentActivity() {
         var weatherStatusNote by remember { mutableStateOf("") }
         var restDayConfig by remember { mutableStateOf(RestDayConfig()) }
         var restDayBannerText by remember { mutableStateOf<String?>(null) }
+        var specialDayConfig by remember { mutableStateOf(SpecialDayConfig()) }
+        var specialBannerText by remember { mutableStateOf<String?>(null) }
+        var specialBannerKind by remember { mutableStateOf(SpecialDayKind.NONE) }
         var soundEnabled by remember { mutableStateOf(true) }
         var hapticEnabled by remember { mutableStateOf(true) }
+        var showMemoryBook by remember { mutableStateOf(false) }
+        var memoryStats by remember { mutableStateOf(MemoryBookStats()) }
 
         // 主界面点击白团团的小互动
         var heroTapCount by remember { mutableIntStateOf(0) }
@@ -174,11 +183,22 @@ class MainActivity : ComponentActivity() {
             schedule = prefs.readSchedule()
             petState = prefs.readPetState()
             remainingLightDays = lightDayStore.readWeeklyStatus().remainingCount
+            val loadedSpecial = prefs.readSpecialDayConfig()
+            specialDayConfig = loadedSpecial
+            val activeSpecialKind = loadedSpecial.activeKind()
+            if (loadedSpecial.shouldCelebrateNow(respectQuietHours = false)) {
+                val today = loadedSpecial.todayKey()
+                prefs.markSpecialDayCelebrated(today)
+                specialDayConfig = loadedSpecial.copy(lastCelebratedDate = today)
+                specialBannerKind = activeSpecialKind
+                specialBannerText = loadedSpecial.celebrationLine(name, activeSpecialKind)
+            }
             val loadedRest = prefs.readRestDayConfig()
             restDayConfig = loadedRest
             soundEnabled = prefs.readSoundEnabled()
             hapticEnabled = prefs.readHapticEnabled()
             feedback.soundEnabled = soundEnabled
+            memoryStats = prefs.readMemoryBookStats()
             if (loadedRest.shouldCongratulateNow(respectQuietHours = false)) {
                 val today = loadedRest.todayKey()
                 prefs.markRestDayCongratulated(today)
@@ -201,9 +221,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val bubbleText = remember(name, heroTapCount, weatherSnapshot, restDayBannerText) {
+        val bubbleText = remember(name, heroTapCount, weatherSnapshot, restDayBannerText, specialBannerText, petState.intimacy) {
             if (heroTapCount > 0) {
-                heroLines[heroTapCount % heroLines.size]
+                if (petState.intimacy >= 50 && heroTapCount % 3 == 0) {
+                    "💐 送你一朵今天偷偷摘的小花，谢谢你一直陪着团团呀～"
+                } else {
+                    heroLines[heroTapCount % heroLines.size]
+                }
+            } else if (!specialBannerText.isNullOrBlank()) {
+                specialBannerText!!
             } else if (!restDayBannerText.isNullOrBlank()) {
                 restDayBannerText!!
             } else if (weatherSnapshot.isValid && weatherSnapshot.gentleHint().isNotBlank()) {
@@ -377,8 +403,10 @@ class MainActivity : ComponentActivity() {
                                 Text("✦", color = VioletMain, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 36.dp, start = 18.dp))
 
                                 val heroPoseRes = when {
+                                    heroHappy && petState.intimacy >= 50 && heroTapCount % 3 == 0 -> R.drawable.pet_flower
                                     heroHappy && petState.intimacy >= 30 && heroTapCount % 2 == 0 -> R.drawable.pet_shy
                                     heroHappy -> R.drawable.pet_happy
+                                    !specialBannerText.isNullOrBlank() -> specialDayConfig.poseDrawableOrNull(specialBannerKind) ?: R.drawable.pet_excited
                                     !restDayBannerText.isNullOrBlank() -> R.drawable.pet_excited
                                     petState.lonely >= 65 -> R.drawable.pet_aggrieved
                                     else -> weatherSnapshot.poseDrawableOrNull() ?: R.drawable.pet_welcome
@@ -621,6 +649,72 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // 5.5 团团的小手账入口条
+                        Surface(
+                            onClick = {
+                                lifecycleScope.launch {
+                                    petState = prefs.readPetState()
+                                    memoryStats = prefs.readMemoryBookStats()
+                                    showMemoryBook = true
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color(0xFFFFF8FB),
+                            border = BorderStroke(1.2.dp, Color.White),
+                            shadowElevation = 4.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFFFFF8F2), Color(0xFFFFF2F8), Color(0xFFF3F6FF))))
+                                    .padding(horizontal = 15.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(Color.White),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("📖", fontSize = 18.sp)
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "团团的小手账",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkMain
+                                        )
+                                        Text(
+                                            text = "相遇第 ${memoryStats.daysTogether} 天 · 翻看陪伴印章与拍立得",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkSub
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, Color(0xFFFFD1E3))
+                                ) {
+                                    Text(
+                                        text = "翻开 →",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PinkMain
+                                    )
+                                }
+                            }
+                        }
+
                         // 6. 今日作息与安静时间统一卡片
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -770,6 +864,21 @@ class MainActivity : ComponentActivity() {
                                             weatherSummary = weatherStatusNote,
                                             weatherUpdating = weatherUpdating,
                                             restDayConfig = restDayConfig,
+                                            specialDayConfig = specialDayConfig,
+                                            onSaveBirthday = { rawBday ->
+                                                lifecycleScope.launch {
+                                                    var saved = prefs.saveBirthdayMd(rawBday)
+                                                    val kind = saved.activeKind()
+                                                    if (saved.shouldCelebrateNow(respectQuietHours = false)) {
+                                                        val today = saved.todayKey()
+                                                        prefs.markSpecialDayCelebrated(today)
+                                                        saved = saved.copy(lastCelebratedDate = today)
+                                                        specialBannerKind = kind
+                                                        specialBannerText = saved.celebrationLine(name, kind)
+                                                    }
+                                                    specialDayConfig = saved
+                                                }
+                                            },
                                             soundEnabled = soundEnabled,
                                             onToggleSound = { enabled ->
                                                 soundEnabled = enabled
@@ -881,6 +990,7 @@ class MainActivity : ComponentActivity() {
                                 val latest = prefs.readPetState()
                                 val outcome = PetStateEngine.applyFeed(latest, PetFood.ONIGIRI)
                                 petState = prefs.savePetStateWithIntimacyGain(outcome.nextState, outcome.intimacyGain)
+                                prefs.recordFeedMemory()
                             }
                         },
                         onGame = { showPanel = false; showGame = true },
@@ -899,6 +1009,7 @@ class MainActivity : ComponentActivity() {
                                     lastInteractionAt = System.currentTimeMillis()
                                 )
                                 petState = prefs.savePetStateWithIntimacyGain(updatedBase, reward.intimacyDelta)
+                                prefs.recordCatchStarsScore(reward.score)
                             }
                         },
                         onDismiss = { showGame = false }
@@ -922,9 +1033,20 @@ class MainActivity : ComponentActivity() {
                                     lastInteractionAt = System.currentTimeMillis()
                                 )
                                 petState = prefs.savePetStateWithIntimacyGain(updatedBase, choice.intimacyGain)
+                                prefs.recordLightDayMemory()
                             }
                         },
                         onDismiss = { showLightDay = false }
+                    )
+                }
+
+                if (showMemoryBook) {
+                    MemoryBookDialog(
+                        stats = memoryStats,
+                        petState = petState,
+                        userName = name,
+                        daysUntilBirthday = specialDayConfig.daysUntilBirthday(),
+                        onDismiss = { showMemoryBook = false }
                     )
                 }
             }

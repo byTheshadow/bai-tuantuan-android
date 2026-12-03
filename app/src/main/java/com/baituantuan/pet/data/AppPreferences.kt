@@ -51,6 +51,13 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val restLastCongratulatedDate = stringPreferencesKey("rest_last_congratulated_date")
         val soundEnabled = booleanPreferencesKey("sound_enabled")
         val hapticEnabled = booleanPreferencesKey("haptic_enabled")
+        val firstMetDate = stringPreferencesKey("memory_first_met_date")
+        val totalPatCount = intPreferencesKey("memory_total_pat_count")
+        val totalFeedCount = intPreferencesKey("memory_total_feed_count")
+        val bestCatchStarsScore = intPreferencesKey("memory_best_catch_stars_score")
+        val totalLightDayCount = intPreferencesKey("memory_total_light_day_count")
+        val birthdayMd = stringPreferencesKey("special_birthday_md")
+        val specialLastCelebratedDate = stringPreferencesKey("special_last_celebrated_date")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -248,4 +255,95 @@ class AppPreferences(private val context: Context) : LocalStateStore {
     suspend fun saveHapticEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.hapticEnabled] = enabled }
     }
+
+    suspend fun readMemoryBookStats(): MemoryBookStats {
+        val now = System.currentTimeMillis()
+        val today = todayKey(now)
+        val p = context.dataStore.data.first()
+        val firstMet = p[Keys.firstMetDate]?.takeIf { it.isNotBlank() } ?: run {
+            context.dataStore.edit { it[Keys.firstMetDate] = today }
+            today
+        }
+        val daysTogether = computeDaysTogether(firstMet, today)
+        return MemoryBookStats(
+            firstMetDate = firstMet,
+            daysTogether = daysTogether,
+            totalPatCount = p[Keys.totalPatCount] ?: 0,
+            totalFeedCount = p[Keys.totalFeedCount] ?: 0,
+            bestCatchStarsScore = p[Keys.bestCatchStarsScore] ?: 0,
+            totalLightDayCount = p[Keys.totalLightDayCount] ?: 0
+        )
+    }
+
+    suspend fun recordPatHeadMemory() {
+        val today = todayKey()
+        context.dataStore.edit { p ->
+            if (p[Keys.firstMetDate].isNullOrBlank()) p[Keys.firstMetDate] = today
+            p[Keys.totalPatCount] = (p[Keys.totalPatCount] ?: 0) + 1
+        }
+    }
+
+    suspend fun recordFeedMemory() {
+        val today = todayKey()
+        context.dataStore.edit { p ->
+            if (p[Keys.firstMetDate].isNullOrBlank()) p[Keys.firstMetDate] = today
+            p[Keys.totalFeedCount] = (p[Keys.totalFeedCount] ?: 0) + 1
+        }
+    }
+
+    suspend fun recordCatchStarsScore(score: Int) {
+        val today = todayKey()
+        context.dataStore.edit { p ->
+            if (p[Keys.firstMetDate].isNullOrBlank()) p[Keys.firstMetDate] = today
+            val prev = p[Keys.bestCatchStarsScore] ?: 0
+            if (score > prev) p[Keys.bestCatchStarsScore] = score
+        }
+    }
+
+    suspend fun recordLightDayMemory() {
+        val today = todayKey()
+        context.dataStore.edit { p ->
+            if (p[Keys.firstMetDate].isNullOrBlank()) p[Keys.firstMetDate] = today
+            p[Keys.totalLightDayCount] = (p[Keys.totalLightDayCount] ?: 0) + 1
+        }
+    }
+
+    suspend fun readSpecialDayConfig(): SpecialDayConfig {
+        val p = context.dataStore.data.first()
+        return SpecialDayConfig(
+            birthdayMd = p[Keys.birthdayMd].orEmpty(),
+            lastCelebratedDate = p[Keys.specialLastCelebratedDate].orEmpty()
+        )
+    }
+
+    suspend fun saveBirthdayMd(rawInput: String): SpecialDayConfig {
+        val normalized = SpecialDayConfig.normalizeMonthDay(rawInput)
+        context.dataStore.edit { p ->
+            p[Keys.birthdayMd] = normalized
+        }
+        return readSpecialDayConfig()
+    }
+
+    suspend fun markSpecialDayCelebrated(dateKey: String) {
+        context.dataStore.edit { p ->
+            p[Keys.specialLastCelebratedDate] = dateKey
+        }
+    }
+
+    private fun computeDaysTogether(firstMetDate: String, todayDate: String): Int {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val start = runCatching { fmt.parse(firstMetDate)?.time }.getOrNull() ?: return 1
+        val end = runCatching { fmt.parse(todayDate)?.time }.getOrNull() ?: return 1
+        val diffDays = ((end - start) / (24L * HOUR_MS)).toInt()
+        return (diffDays + 1).coerceAtLeast(1)
+    }
 }
+
+data class MemoryBookStats(
+    val firstMetDate: String = "",
+    val daysTogether: Int = 1,
+    val totalPatCount: Int = 0,
+    val totalFeedCount: Int = 0,
+    val bestCatchStarsScore: Int = 0,
+    val totalLightDayCount: Int = 0
+)
