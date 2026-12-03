@@ -433,7 +433,7 @@ private fun RpsPlayingStage(
         )
         RpsMetricPill(
             label = if (streak >= 2) "连胜中" else "战绩",
-            value = if (streak >= 2) "${streak} 连胜" else "$wins胜 $draws平 $losses负",
+            value = if (streak >= 2) "${streak} 连胜" else "${wins}胜 ${draws}平 ${losses}负",
             bg = Color(0xFFF4F1FF),
             accent = Color(0xFF7C73D6),
             modifier = Modifier.weight(1.15f)
