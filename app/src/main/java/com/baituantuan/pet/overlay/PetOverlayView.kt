@@ -774,12 +774,21 @@ class PetOverlayView(
         statusPanel.visibility = GONE
         speechBubble.visibility = GONE
         petHolder.visibility = GONE
+        // In landscape the nearest edge is often the bottom edge. Keep the
+        // handle on that edge instead of forcing it to the right side.
         val dockLeft = dockedEdge == 0
+        val dockBottom = dockedEdge == 2
         val r = dpF(16f)
-        hideHandle.text = if (dockLeft) "☁\n›" else "☁\n‹"
+        hideHandle.text = when {
+            dockBottom -> "☁  ↑"
+            dockLeft -> "☁\n›"
+            else -> "☁\n‹"
+        }
         hideHandle.background = GradientDrawable().apply {
             setColor(Color.rgb(238, 246, 255))
-            cornerRadii = if (dockLeft) {
+            cornerRadii = if (dockBottom) {
+                floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            } else if (dockLeft) {
                 floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
             } else {
                 floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
@@ -787,18 +796,30 @@ class PetOverlayView(
             setStroke(dp(1), Color.rgb(188, 214, 246))
         }
         (hideHandle.layoutParams as? LayoutParams)?.let {
-            it.gravity = Gravity.TOP or if (dockLeft) Gravity.START else Gravity.END
+            it.width = if (dockBottom) dp(64) else dp(28)
+            it.height = if (dockBottom) dp(30) else dp(64)
+            it.gravity = if (dockBottom) Gravity.TOP or Gravity.START
+            else Gravity.TOP or if (dockLeft) Gravity.START else Gravity.END
             hideHandle.layoutParams = it
         }
         hideHandle.visibility = VISIBLE
         val params = layoutParams as? WindowManager.LayoutParams ?: return
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val screenWidth = resources.displayMetrics.widthPixels
-        val handleW = dp(30)
+        val screenHeight = resources.displayMetrics.heightPixels
+        val handleW = if (dockBottom) dp(64) else dp(30)
+        val handleH = if (dockBottom) dp(30) else dp(64)
         params.gravity = Gravity.TOP or Gravity.START
         params.width = handleW
-        params.height = WindowManager.LayoutParams.WRAP_CONTENT
-        params.x = if (dockLeft) 0 else (screenWidth - handleW).coerceAtLeast(0)
+        params.height = handleH
+        params.x = if (dockBottom) {
+            ((screenWidth - handleW) / 2).coerceAtLeast(0)
+        } else if (dockLeft) 0 else (screenWidth - handleW).coerceAtLeast(0)
+        params.y = if (dockBottom) {
+            (screenHeight - handleH - systemBottomInsetPx()).coerceAtLeast(0)
+        } else {
+            params.y.coerceIn(0, (screenHeight - handleH).coerceAtLeast(0))
+        }
         runCatching { manager.updateViewLayout(this, params) }
     }
     fun restoreFromHandle() {
@@ -834,18 +855,20 @@ class PetOverlayView(
             speechBubble.layoutParams = it
         }
     }
-    private fun bottomSafeInsetPx(): Int {
+    private fun systemBottomInsetPx(): Int {
         val insets = rootWindowInsets
-        val systemBottom = if (insets != null) {
+        return if (insets != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                 insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
             } else {
                 @Suppress("DEPRECATION")
                 insets.systemWindowInsetBottom
             }
-        } else {
-            dp(24)
-        }
+        } else 0
+    }
+
+    private fun bottomSafeInsetPx(): Int {
+        val systemBottom = systemBottomInsetPx()
         return max(systemBottom, dp(16)) + dp(20)
     }
 
