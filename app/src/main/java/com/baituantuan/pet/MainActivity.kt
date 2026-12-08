@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.AiConfig
 import com.baituantuan.pet.data.AfterSchoolNote
 import com.baituantuan.pet.data.AfterSchoolNoteRepository
 import com.baituantuan.pet.data.LightDayStore
@@ -56,6 +57,7 @@ import com.baituantuan.pet.data.UserSchedule
 import com.baituantuan.pet.data.WeatherService
 import com.baituantuan.pet.data.WeatherSnapshot
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
+import com.baituantuan.pet.engine.OpenAiCompatibleGateway
 import com.baituantuan.pet.game.CatchStarsScreen
 import com.baituantuan.pet.game.RockPaperScissorsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
@@ -91,6 +93,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { AppPreferences(applicationContext) }
     private val lightDayStore by lazy { LightDayStore(applicationContext) }
     private val feedback by lazy { AndroidFeedbackPlayer() }
+    private val aiGateway by lazy { OpenAiCompatibleGateway() }
     private var waitingForOverlayPermission = false
     private var overlayRunning by mutableStateOf(PetOverlayService.isRunning)
     private var openGameTrigger by mutableIntStateOf(0)
@@ -139,6 +142,10 @@ class MainActivity : ComponentActivity() {
         var specialBannerKind by remember { mutableStateOf(SpecialDayKind.NONE) }
         var soundEnabled by remember { mutableStateOf(true) }
         var hapticEnabled by remember { mutableStateOf(true) }
+        var aiConfig by remember { mutableStateOf(AiConfig()) }
+        var aiModels by remember { mutableStateOf(emptyList<String>()) }
+        var aiBusy by remember { mutableStateOf(false) }
+        var aiStatus by remember { mutableStateOf("") }
         var showMemoryBook by remember { mutableStateOf(false) }
         var schoolNote by remember { mutableStateOf<AfterSchoolNote?>(null) }
         var memoryStats by remember { mutableStateOf(MemoryBookStats()) }
@@ -218,6 +225,7 @@ class MainActivity : ComponentActivity() {
             restDayConfig = loadedRest
             soundEnabled = prefs.readSoundEnabled()
             hapticEnabled = prefs.readHapticEnabled()
+            aiConfig = prefs.readAiConfig()
             feedback.soundEnabled = soundEnabled
             memoryStats = prefs.readMemoryBookStats()
             if (!prefs.readWelcomeLetterSeen()) {
@@ -1016,6 +1024,31 @@ class MainActivity : ComponentActivity() {
                                                         )
                                                     }
                                                 }
+                                            },
+                                            aiConfig = aiConfig,
+                                            aiModels = aiModels,
+                                            aiBusy = aiBusy,
+                                            aiStatus = aiStatus,
+                                            onFetchAiModels = { draft ->
+                                                aiBusy = true
+                                                aiStatus = "正在连接模型服务…"
+                                                lifecycleScope.launch {
+                                                    val result = aiGateway.fetchModels(draft)
+                                                    aiBusy = false
+                                                    result.onSuccess { models ->
+                                                        aiModels = models
+                                                        aiConfig = draft.copy(baseUrl = AiConfig.normalizeBaseUrl(draft.baseUrl))
+                                                        aiStatus = "已获取 ${models.size} 个模型，可以点选或手动填写。"
+                                                    }.onFailure { error ->
+                                                        aiStatus = error.message ?: "模型获取失败，请检查接口地址和 API Key。"
+                                                    }
+                                                }
+                                            },
+                                            onSaveAiConfig = { draft ->
+                                                val normalized = draft.copy(baseUrl = AiConfig.normalizeBaseUrl(draft.baseUrl))
+                                                aiConfig = normalized
+                                                aiStatus = "已保存，团团会记住这份配置。"
+                                                lifecycleScope.launch { prefs.saveAiConfig(normalized) }
                                             },
                                             onSaveRestDayConfig = { nextRest ->
                                                 lifecycleScope.launch {

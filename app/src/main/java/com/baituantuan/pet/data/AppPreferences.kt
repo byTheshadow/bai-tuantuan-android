@@ -64,6 +64,11 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val birthdayMd = stringPreferencesKey("special_birthday_md")
         val specialLastCelebratedDate = stringPreferencesKey("special_last_celebrated_date")
         val welcomeLetterSeen = booleanPreferencesKey("welcome_letter_seen")
+        val aiUserName = stringPreferencesKey("ai_user_name")
+        val aiBaseUrl = stringPreferencesKey("ai_base_url")
+        val aiApiKey = stringPreferencesKey("ai_api_key")
+        val aiModel = stringPreferencesKey("ai_model")
+        val aiPersona = stringPreferencesKey("ai_persona")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -349,6 +354,27 @@ class AppPreferences(private val context: Context) : LocalStateStore {
     suspend fun readWelcomeLetterSeen(): Boolean = context.dataStore.data.first()[Keys.welcomeLetterSeen] ?: false
     suspend fun markWelcomeLetterSeen() {
         context.dataStore.edit { it[Keys.welcomeLetterSeen] = true }
+    }
+
+    suspend fun readAiConfig(): AiConfig {
+        val p = context.dataStore.data.first()
+        return AiConfig(
+            userName = p[Keys.aiUserName].orEmpty(),
+            baseUrl = p[Keys.aiBaseUrl].orEmpty(),
+            apiKey = p[Keys.aiApiKey].orEmpty(),
+            model = p[Keys.aiModel].orEmpty(),
+            persona = p[Keys.aiPersona] ?: AiConfig.DEFAULT_PERSONA
+        )
+    }
+
+    suspend fun saveAiConfig(config: AiConfig) {
+        context.dataStore.edit { p ->
+            p[Keys.aiUserName] = config.userName.trim()
+            p[Keys.aiBaseUrl] = AiConfig.normalizeBaseUrl(config.baseUrl)
+            p[Keys.aiApiKey] = config.apiKey.trim()
+            p[Keys.aiModel] = config.model.trim()
+            p[Keys.aiPersona] = config.persona.trim().ifBlank { AiConfig.DEFAULT_PERSONA }
+        }
     }
 
     private fun computeDaysTogether(firstMetDate: String, todayDate: String): Int {

@@ -15,7 +15,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.baituantuan.pet.data.AiConfig
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.RestDayConfig
 import com.baituantuan.pet.data.SpecialDayConfig
@@ -42,6 +45,12 @@ fun SettingsScreen(
     onToggleSound: (Boolean) -> Unit = {},
     hapticEnabled: Boolean = true,
     onToggleHaptic: (Boolean) -> Unit = {},
+    aiConfig: AiConfig = AiConfig(),
+    aiModels: List<String> = emptyList(),
+    aiBusy: Boolean = false,
+    aiStatus: String = "",
+    onFetchAiModels: (AiConfig) -> Unit = {},
+    onSaveAiConfig: (AiConfig) -> Unit = {},
     onSave: (UserSchedule) -> Unit
 ) {
     var current by remember(schedule) { mutableStateOf(schedule) }
@@ -49,11 +58,60 @@ fun SettingsScreen(
     var weeklyRestDays by remember(restDayConfig) { mutableStateOf(restDayConfig.weeklyDays) }
     var customRestDates by remember(restDayConfig) { mutableStateOf(restDayConfig.customDatesRaw) }
     var birthdayInput by remember(specialDayConfig) { mutableStateOf(specialDayConfig.birthdayMd) }
+    var aiName by remember(aiConfig) { mutableStateOf(aiConfig.userName) }
+    var aiUrl by remember(aiConfig) { mutableStateOf(aiConfig.baseUrl) }
+    var aiKey by remember(aiConfig) { mutableStateOf(aiConfig.apiKey) }
+    var aiModel by remember(aiConfig) { mutableStateOf(aiConfig.model) }
+    var aiPersona by remember(aiConfig) { mutableStateOf(aiConfig.persona) }
+    var modelMenuOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFFF7F1FF),
+            border = BorderStroke(1.dp, Color(0x557C73D6)),
+            shadowElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFFE9DEFF), modifier = Modifier.size(42.dp)) {
+                        Box(contentAlignment = Alignment.Center) { Text("✦", fontSize = 22.sp, color = SettingsViolet) }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("AI 对话设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = SettingsInk)
+                        Text("让团团在本地语料之外，也能听懂你的话", style = MaterialTheme.typography.labelSmall, color = SettingsSub)
+                    }
+                    Surface(shape = RoundedCornerShape(999.dp), color = if (aiConfig.isReady) Color(0xFFD8F5EA) else Color(0xFFFFE6EF)) {
+                        Text(if (aiConfig.isReady) "已连接" else "待配置", modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (aiConfig.isReady) Color(0xFF267C63) else Color(0xFFB84D78))
+                    }
+                }
+                Text("未配置完成时，团团仍会使用本地陪伴语料。", style = MaterialTheme.typography.bodySmall, color = SettingsSub)
+                OutlinedTextField(value = aiName, onValueChange = { aiName = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("怎么称呼你") }, placeholder = { Text("例如：小明") }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                OutlinedTextField(value = aiUrl, onValueChange = { aiUrl = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenAI 兼容接口") }, placeholder = { Text("https://example.com/v1") }, supportingText = { Text("末尾的 /models 或 /chat/completions 会自动整理") }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                OutlinedTextField(value = aiKey, onValueChange = { aiKey = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("API Key") }, placeholder = { Text("只保存在这台设备") }, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                Box {
+                    OutlinedTextField(value = aiModel, onValueChange = { aiModel = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("模型名称") }, placeholder = { Text("例如：gpt-4o-mini") }, trailingIcon = { TextButton(onClick = { modelMenuOpen = true }, enabled = aiModels.isNotEmpty()) { Text("选择") } }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                    DropdownMenu(expanded = modelMenuOpen, onDismissRequest = { modelMenuOpen = false }) {
+                        aiModels.forEach { model -> DropdownMenuItem(text = { Text(model) }, onClick = { aiModel = model; modelMenuOpen = false }) }
+                    }
+                }
+                OutlinedTextField(value = aiPersona, onValueChange = { aiPersona = it }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 5, label = { Text("团团的性格设定") }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                if (aiStatus.isNotBlank()) Text(aiStatus, style = MaterialTheme.typography.labelSmall, color = if (aiStatus.startsWith("已") || aiStatus.startsWith("成功")) Color(0xFF267C63) else Color(0xFFB84D78))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { onFetchAiModels(AiConfig(aiName, aiUrl, aiKey, aiModel, aiPersona)) }, enabled = !aiBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, SettingsViolet)) { Text(if (aiBusy) "连接中…" else "获取模型") }
+                    Button(onClick = { onSaveAiConfig(AiConfig(aiName, aiUrl, aiKey, aiModel, aiPersona)) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = SettingsViolet)) { Text("保存设置") }
+                }
+            }
+        }
+
         // 天气联动城市设置（方案 A：不申请定位权限）
         Surface(
             modifier = Modifier.fillMaxWidth(),
