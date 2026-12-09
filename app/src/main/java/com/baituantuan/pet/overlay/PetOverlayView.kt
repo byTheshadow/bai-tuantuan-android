@@ -888,6 +888,8 @@ class PetOverlayView(
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
+        val dockLeft = dockedEdge == 0
+        val dockBottom = dockedEdge == 2
         val handleW = hiddenHandleWidthPx()
         val handleH = hiddenHandleHeightPx()
         params.gravity = Gravity.TOP or Gravity.START
