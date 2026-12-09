@@ -246,7 +246,7 @@ class PetOverlayView(
     }
     private val quickChatInput = EditText(context).apply {
         hint = "和团团说一句…"
-        hintTextColors = android.content.res.ColorStateList.valueOf(Color.rgb(129, 122, 157))
+        setHintTextColor(android.content.res.ColorStateList.valueOf(Color.rgb(129, 122, 157)))
         setTextColor(Color.rgb(68, 56, 110))
         textSize = 12.5f
         maxLines = 2
