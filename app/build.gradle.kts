@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -28,7 +29,14 @@ val releaseStoreFile = signingValue("storeFile", "BAITUANTUAN_KEYSTORE_FILE")
 val releaseStorePassword = signingValue("storePassword", "BAITUANTUAN_KEYSTORE_PASSWORD")
 val releaseKeyAlias = signingValue("keyAlias", "BAITUANTUAN_KEY_ALIAS")
 val releaseKeyPassword = signingValue("keyPassword", "BAITUANTUAN_KEY_PASSWORD") ?: releaseStorePassword
-val hasReleaseKeystore = releaseStoreFile != null &&
+
+// 绝对路径按原样使用，相对路径按 rootProject（android/）解析。
+val releaseStoreFileResolved: File? = releaseStoreFile?.let { path ->
+    val candidate = File(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+
+val hasReleaseKeystore = releaseStoreFileResolved != null &&
     releaseStorePassword != null &&
     releaseKeyAlias != null
 
@@ -48,8 +56,7 @@ android {
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
-                val declared = java.io.File(releaseStoreFile!!)
-                storeFile = if (declared.isAbsolute) declared else rootProject.file(releaseStoreFile!!)
+                storeFile = releaseStoreFileResolved
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
