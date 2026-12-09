@@ -31,6 +31,7 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val selfMealsDone = stringPreferencesKey("self_meals_done")
         val lastInteraction = longPreferencesKey("last_interaction_at")
         val lastSimulatedAt = longPreferencesKey("last_loneliness_decay_at")
+        val lastMoodQuestionAt = longPreferencesKey("last_mood_question_at")
         val wakeUpTime = stringPreferencesKey("wake_up_time")
         val proactiveRemindersEnabled = booleanPreferencesKey("proactive_reminders_enabled")
         val morningReminderEnabled = booleanPreferencesKey("morning_reminder_enabled")
@@ -212,6 +213,11 @@ class AppPreferences(private val context: Context) : LocalStateStore {
 
     suspend fun readLastProactiveReminder(): String? = context.dataStore.data.first()[Keys.lastProactiveReminder]
     suspend fun saveLastProactiveReminder(key: String) { context.dataStore.edit { it[Keys.lastProactiveReminder] = key } }
+
+    suspend fun readLastMoodQuestionAt(): Long? = context.dataStore.data.first()[Keys.lastMoodQuestionAt]
+    suspend fun saveLastMoodQuestionAt(value: Long) {
+        context.dataStore.edit { it[Keys.lastMoodQuestionAt] = value }
+    }
 
     suspend fun readWeatherCity(): String = context.dataStore.data.first()[Keys.weatherCity].orEmpty()
     suspend fun saveWeatherCity(city: String) {

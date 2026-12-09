@@ -132,9 +132,34 @@ class PetOverlayService : Service() {
                 }
             }
         }, onLongPress = {
-            scope.launch { val state = prefs.readPetState(); android.os.Handler(mainLooper).post { feedback.play("tap"); overlayView?.updateState(state); overlayView?.showStatus(state) } }
+            scope.launch {
+                val state = prefs.readPetState()
+                val lastMoodQuestionAt = prefs.readLastMoodQuestionAt()
+                android.os.Handler(mainLooper).post {
+                    feedback.play("tap")
+                    overlayView?.updateState(state)
+                    overlayView?.setMoodQuestionCooldown(
+                        lastMoodQuestionAt?.plus(MOOD_QUESTION_COOLDOWN_MS) ?: 0L
+                    )
+                    overlayView?.showStatus(state)
+                }
+            }
         }, onMoodSelected = { mood ->
             scope.launch {
+                val now = System.currentTimeMillis()
+                val lastMoodQuestionAt = prefs.readLastMoodQuestionAt()
+                val cooldownUntil = lastMoodQuestionAt?.plus(MOOD_QUESTION_COOLDOWN_MS) ?: 0L
+                if (now < cooldownUntil) {
+                    android.os.Handler(mainLooper).post {
+                        overlayView?.setMoodQuestionCooldown(cooldownUntil)
+                        overlayView?.showBubble("团团记住啦，过一会儿再问你的心情吧～", 2600L)
+                    }
+                    return@launch
+                }
+                prefs.saveLastMoodQuestionAt(now)
+                android.os.Handler(mainLooper).post {
+                    overlayView?.setMoodQuestionCooldown(now + MOOD_QUESTION_COOLDOWN_MS)
+                }
                 val current = prefs.readPetState()
                 val trigger = when (mood) { UserMood.GOOD -> "user_mood_good"; UserMood.OKAY -> "user_mood_okay"; UserMood.TIRED -> "user_mood_tired"; UserMood.LOW, UserMood.SAD -> "user_mood_low"; else -> "user_mood_okay" }
                 val line = speech.choose(trigger, current.copy(userMood = mood), true)
@@ -482,5 +507,6 @@ class PetOverlayService : Service() {
         private const val POUT_WINDOW_MS = 4_000L
         private const val POUT_TAP_THRESHOLD = 5
         private const val POUT_DURATION_MS = 7_500L
+        private const val MOOD_QUESTION_COOLDOWN_MS = 60L * 60L * 1000L
     }
 }

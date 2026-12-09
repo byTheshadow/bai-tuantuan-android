@@ -37,6 +37,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+private const val MOOD_QUESTION_COOLDOWN_MS = 60L * 60L * 1000L
+
 private class BoundedScrollView(context: Context) : ScrollView(context) {
     private var maxHeightPx = (resources.displayMetrics.heightPixels * 0.50f).toInt().coerceAtLeast(320)
 
@@ -168,6 +170,7 @@ class PetOverlayView(
     private var temporaryPoseUntilMs = 0L
     private var hapticEnabled = true
     private var isHiddenToHandle = false
+    private var moodQuestionCooldownUntilMs = 0L
     private val defaultBubbleDurationMs = 3200L
     private var snapAnimator: ValueAnimator? = null
     private var poutRotAnimator: ObjectAnimator? = null
@@ -306,6 +309,7 @@ class PetOverlayView(
         quickChatSend.setOnClickListener {
             val text = quickChatInput.text?.toString().orEmpty().trim()
             if (text.isNotBlank() && quickChatSend.isEnabled) {
+                quickChatInput.text?.clear()
                 setQuickChatBusy(true)
                 onQuickChatMessage(text)
             }
@@ -503,6 +507,8 @@ class PetOverlayView(
                     minHeight = dp(34)
                     background = rounded(Color.rgb(232, 243, 255), dpF(14f), Color.rgb(198, 221, 246), dp(1))
                     setOnClickListener {
+                        if (!moodQuestionAvailable()) return@setOnClickListener
+                        setMoodQuestionCooldown(System.currentTimeMillis() + MOOD_QUESTION_COOLDOWN_MS)
                         squish()
                         spawnFloatingHearts("✦")
                         onMoodSelected(mood)
@@ -845,6 +851,30 @@ class PetOverlayView(
             }
         }
     }
+
+    private fun moodQuestionAvailable(): Boolean {
+        val available = System.currentTimeMillis() >= moodQuestionCooldownUntilMs
+        if (!available) {
+            showBubble("团团记住啦，过一会儿再问你的心情吧～", 2600L)
+        }
+        return available
+    }
+
+    fun setMoodQuestionCooldown(untilMs: Long) {
+        moodQuestionCooldownUntilMs = untilMs.coerceAtLeast(0L)
+        val available = System.currentTimeMillis() >= moodQuestionCooldownUntilMs
+        moodButtons.values.forEach { button ->
+            button.isEnabled = available
+            button.alpha = if (available) 1f else 0.55f
+        }
+        if (!available) {
+            handler.postDelayed({
+                if (System.currentTimeMillis() >= moodQuestionCooldownUntilMs) {
+                    setMoodQuestionCooldown(0L)
+                }
+            }, (moodQuestionCooldownUntilMs - System.currentTimeMillis() + 50L).coerceAtLeast(50L))
+        }
+    }
     fun hideStatus() {
         quickChatInput.clearFocus()
         setQuickChatInputMode(false)
@@ -864,6 +894,10 @@ class PetOverlayView(
         quickChatInput.isEnabled = !busy
         quickChatSend.isEnabled = !busy
         quickChatSend.text = if (busy) "…" else "↑"
+        if (busy) {
+            quickChatReply.text = "团团正在输入…"
+            quickChatReply.setTextColor(Color.rgb(138, 122, 217))
+        }
         if (!busy) {
             quickChatInput.clearFocus()
             (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
