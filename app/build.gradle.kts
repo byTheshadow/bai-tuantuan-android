@@ -1,8 +1,36 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// 正式签名配置，两个来源任选其一：
+// 1) 本机 android/keystore.properties（已被 .gitignore 忽略，严禁提交）；
+// 2) CI 环境变量：BAITUANTUAN_KEYSTORE_FILE / BAITUANTUAN_KEYSTORE_PASSWORD /
+//    BAITUANTUAN_KEY_ALIAS / BAITUANTUAN_KEY_PASSWORD（由 GitHub Secrets 注入）。
+// 两处都没有时，release 产物是未签名包，构建不会失败。
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(propertyName: String, envName: String): String? {
+    val fromFile = keystoreProperties.getProperty(propertyName)
+    if (!fromFile.isNullOrBlank()) return fromFile
+    return System.getenv(envName)?.takeIf { it.isNotBlank() }
+}
+
+val releaseStoreFile = signingValue("storeFile", "BAITUANTUAN_KEYSTORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "BAITUANTUAN_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "BAITUANTUAN_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "BAITUANTUAN_KEY_PASSWORD") ?: releaseStorePassword
+val hasReleaseKeystore = releaseStoreFile != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null
 
 android {
     namespace = "com.baituantuan.pet"
@@ -12,8 +40,28 @@ android {
         applicationId = "com.baituantuan.pet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.2"
+        // 版号规则：正式版从 1.3.0 / 3 起算，此后每发布一次 versionCode +1。
+        versionCode = 3
+        versionName = "1.3.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                val declared = java.io.File(releaseStoreFile!!)
+                storeFile = if (declared.isAbsolute) declared else rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            // 未配置密钥时为 null，AGP 会产出 app-release-unsigned.apk
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     compileOptions {

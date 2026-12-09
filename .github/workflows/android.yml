@@ -50,3 +50,83 @@ jobs:
           name: bai-tuantuan-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  release:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # 签名密钥与口令来自仓库 Secrets，绝不写入代码或日志：
+      #   KEYSTORE_BASE64     release.jks 的 base64 单行文本
+      #   KEYSTORE_PASSWORD   storePassword
+      #   KEY_ALIAS           keyAlias
+      #   KEY_PASSWORD        keyPassword（可与 KEYSTORE_PASSWORD 相同）
+      - name: Prepare signing material
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "BAITUANTUAN_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "BAITUANTUAN_KEYSTORE_PASSWORD=$KS_PASSWORD"
+              echo "BAITUANTUAN_KEY_ALIAS=$KS_ALIAS"
+              echo "BAITUANTUAN_KEY_PASSWORD=${KS_KEY_PASSWORD:-$KS_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "签名 Secrets 已配置，本次将产出已签名 release APK。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "未配置签名 Secrets（KEYSTORE_BASE64 为空），本次 release 产物为未签名包。" >> "$GITHUB_STEP_SUMMARY"
+            echo "warning: 签名 Secrets 未配置，release 产物将未签名"
+          fi
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --stacktrace --no-daemon > release.log 2>&1; then
+              cat release.log
+              exit 0
+            fi
+            cat release.log
+            if ! grep -Eq 'Received status code 429|Too Many Requests' release.log || [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Dependency repository returned HTTP 429; retrying in $((attempt * 30)) seconds"
+            sleep $((attempt * 30))
+          done
+
+      - name: Report release output
+        shell: bash
+        run: |
+          ls -l app/build/outputs/apk/release/
+          APK=app/build/outputs/apk/release/app-release.apk
+          if [ -f "$APK" ]; then
+            APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
+            echo "已签名 APK 通过 apksigner 校验。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "产物为未签名包，配置签名 Secrets 后重新运行即可产出正式包。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bai-tuantuan-release-apk
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error

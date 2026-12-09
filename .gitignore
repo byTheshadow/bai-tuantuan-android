@@ -8,3 +8,10 @@ captures/
 .externalNativeBuild/
 .cxx/
 app/release/
+
+# 正式签名密钥与口令，严禁提交
+keystore.properties
+*.jks
+*.keystore
+*.p12
+signing.properties
