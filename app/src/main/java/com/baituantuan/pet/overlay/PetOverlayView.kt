@@ -628,7 +628,7 @@ class PetOverlayView(
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
 
         addView(TextView(context).apply {
-            text = "🙈  先躲到屏幕边"
+            text = "🙈  先躲一下"
             setTextColor(Color.rgb(110, 123, 159))
             textSize = 12.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -655,6 +655,7 @@ class PetOverlayView(
         contentDescription = "点击唤回白团团"
         visibility = GONE
         setOnClickListener { restoreFromHandle() }
+        setOnTouchListener { _, event -> handleHandleTouchEvent(event) }
     }
     private val statusPanel = BoundedScrollView(context).apply {
         isVerticalScrollBarEnabled = true
@@ -692,7 +693,7 @@ class PetOverlayView(
             rightMargin = dp(4)
             topMargin = petSizePx + dp(46)
         })
-        addView(hideHandle, LayoutParams(dp(28), dp(64)).apply {
+        addView(hideHandle, LayoutParams(dp(40), dp(64)).apply {
             gravity = Gravity.TOP or Gravity.END
             topMargin = dp(42)
         })
@@ -881,8 +882,38 @@ class PetOverlayView(
         statusPanel.visibility = GONE
         speechBubble.visibility = GONE
         petHolder.visibility = GONE
-        // In landscape the nearest edge is often the bottom edge. Keep the
-        // handle on that edge instead of forcing it to the right side.
+        configureHideHandleAppearance()
+        hideHandle.visibility = VISIBLE
+        val params = layoutParams as? WindowManager.LayoutParams ?: return
+        val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val handleW = hiddenHandleWidthPx()
+        val handleH = hiddenHandleHeightPx()
+        params.gravity = Gravity.TOP or Gravity.START
+        params.width = handleW
+        params.height = handleH
+        params.x = if (dockBottom) {
+            ((screenWidth - handleW) / 2).coerceAtLeast(0)
+        } else if (dockLeft) 0 else (screenWidth - handleW).coerceAtLeast(0)
+        params.y = if (dockBottom) {
+            (screenHeight - handleH - systemBottomInsetPx()).coerceAtLeast(0)
+        } else {
+            params.y.coerceIn(0, (screenHeight - handleH).coerceAtLeast(0))
+        }
+        runCatching { manager.updateViewLayout(this, params) }
+    }
+
+    private var handleDownRawX = 0f
+    private var handleDownRawY = 0f
+    private var handleStartX = 0
+    private var handleStartY = 0
+    private var handleMoved = false
+
+    private fun hiddenHandleWidthPx() = if (dockedEdge == 2) dp(64) else dp(40)
+    private fun hiddenHandleHeightPx() = if (dockedEdge == 2) dp(30) else dp(64)
+
+    private fun configureHideHandleAppearance() {
         val dockLeft = dockedEdge == 0
         val dockBottom = dockedEdge == 2
         val r = dpF(16f)
@@ -903,31 +934,74 @@ class PetOverlayView(
             setStroke(dp(1), Color.rgb(188, 214, 246))
         }
         (hideHandle.layoutParams as? LayoutParams)?.let {
-            it.width = if (dockBottom) dp(64) else dp(28)
-            it.height = if (dockBottom) dp(30) else dp(64)
+            it.width = hiddenHandleWidthPx()
+            it.height = hiddenHandleHeightPx()
             it.gravity = if (dockBottom) Gravity.TOP or Gravity.START
             else Gravity.TOP or if (dockLeft) Gravity.START else Gravity.END
             hideHandle.layoutParams = it
         }
-        hideHandle.visibility = VISIBLE
-        val params = layoutParams as? WindowManager.LayoutParams ?: return
+        hideHandle.requestLayout()
+    }
+
+    private fun handleHandleTouchEvent(event: MotionEvent): Boolean {
+        val params = layoutParams as? WindowManager.LayoutParams ?: return true
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val handleW = if (dockBottom) dp(64) else dp(30)
-        val handleH = if (dockBottom) dp(30) else dp(64)
-        params.gravity = Gravity.TOP or Gravity.START
-        params.width = handleW
-        params.height = handleH
-        params.x = if (dockBottom) {
-            ((screenWidth - handleW) / 2).coerceAtLeast(0)
-        } else if (dockLeft) 0 else (screenWidth - handleW).coerceAtLeast(0)
-        params.y = if (dockBottom) {
-            (screenHeight - handleH - systemBottomInsetPx()).coerceAtLeast(0)
-        } else {
-            params.y.coerceIn(0, (screenHeight - handleH).coerceAtLeast(0))
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                handleDownRawX = event.rawX
+                handleDownRawY = event.rawY
+                handleStartX = params.x
+                handleStartY = params.y
+                handleMoved = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - handleDownRawX).toInt()
+                val dy = (event.rawY - handleDownRawY).toInt()
+                if (abs(dx) > dp(6) || abs(dy) > dp(6)) handleMoved = true
+                if (handleMoved) {
+                    params.gravity = Gravity.TOP or Gravity.START
+                    params.x = (handleStartX + dx).coerceIn(0, (screenWidth - params.width).coerceAtLeast(0))
+                    params.y = (handleStartY + dy).coerceIn(0, (screenHeight - params.height - systemBottomInsetPx()).coerceAtLeast(0))
+                    runCatching { manager.updateViewLayout(this, params) }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!handleMoved) {
+                    restoreFromHandle()
+                } else {
+                    val right = screenWidth - event.rawX
+                    val bottom = screenHeight - event.rawY
+                    dockedEdge = if (bottom <= min(event.rawX, right)) 2 else if (event.rawX <= right) 0 else 1
+                    configureHideHandleAppearance()
+                    val currentParams = layoutParams as? WindowManager.LayoutParams ?: return true
+                    val handleW = hiddenHandleWidthPx()
+                    val handleH = hiddenHandleHeightPx()
+                    currentParams.width = handleW
+                    currentParams.height = handleH
+                    currentParams.x = when (dockedEdge) {
+                        0 -> 0
+                        1 -> (screenWidth - handleW).coerceAtLeast(0)
+                        else -> ((screenWidth - handleW) / 2).coerceAtLeast(0)
+                    }
+                    currentParams.y = if (dockedEdge == 2) {
+                        (screenHeight - handleH - systemBottomInsetPx()).coerceAtLeast(0)
+                    } else {
+                        currentParams.y.coerceIn(0, (screenHeight - handleH).coerceAtLeast(0))
+                    }
+                    runCatching { manager.updateViewLayout(this, currentParams) }
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                handleMoved = false
+                return true
+            }
         }
-        runCatching { manager.updateViewLayout(this, params) }
+        return true
     }
     fun restoreFromHandle() {
         if (!isHiddenToHandle) return
@@ -945,7 +1019,9 @@ class PetOverlayView(
     }
     private fun collapsedWindowWidth() = max(petSizePx + dp(20), dp(180))
     private fun expandedWindowWidth() = panelWidth + dp(12)
-    private fun bottomSnapY(screenHeight: Int) = (screenHeight - dp(42) - petSizePx + (petSizePx * 0.08f).toInt()).coerceAtLeast(0)
+    private fun bottomSnapY(screenHeight: Int) =
+        (screenHeight - systemBottomInsetPx() - dp(42) - petSizePx + (petSizePx * 0.08f).toInt())
+            .coerceAtLeast(0)
     private fun sidePeekOffsetPx() = -petSizePx * 0.24f
     private fun applyDockAlignment() {
         val horizontalGravity = when (dockedEdge) {
@@ -964,7 +1040,7 @@ class PetOverlayView(
     }
     private fun systemBottomInsetPx(): Int {
         val insets = rootWindowInsets
-        return if (insets != null) {
+        val reported = if (insets != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                 insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
             } else {
@@ -972,6 +1048,9 @@ class PetOverlayView(
                 insets.systemWindowInsetBottom
             }
         } else 0
+        if (reported > 0) return reported
+        val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (resourceId != 0) resources.getDimensionPixelSize(resourceId) else 0
     }
 
     private fun bottomSafeInsetPx(): Int {
