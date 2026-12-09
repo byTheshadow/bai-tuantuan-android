@@ -8,6 +8,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class OpenAiCompatibleGateway {
+    data class ChatTurn(val role: String, val content: String)
+
     suspend fun fetchModels(config: AiConfig): Result<List<String>> = withContext(Dispatchers.IO) {
         request(config, "/models") { body ->
             val json = JSONObject(body)
@@ -22,6 +24,41 @@ class OpenAiCompatibleGateway {
             }.distinct()
             if (ids.isEmpty()) error("模型列表为空")
             ids
+        }
+    }
+
+    suspend fun chat(config: AiConfig, messages: List<ChatTurn>): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = AiConfig.normalizeBaseUrl(config.baseUrl)
+            require(base.startsWith("http://") || base.startsWith("https://")) { "Base URL 需要以 http:// 或 https:// 开头" }
+            val connection = (URL("$base/chat/completions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+            }
+            try {
+                val body = JSONObject().apply {
+                    put("model", config.model)
+                    put("messages", org.json.JSONArray().apply {
+                        messages.takeLast(20).forEach { turn ->
+                            put(JSONObject().put("role", turn.role).put("content", turn.content))
+                        }
+                    })
+                    put("temperature", 0.8)
+                    put("max_tokens", 300)
+                }.toString()
+                connection.outputStream.bufferedWriter().use { it.write(body) }
+                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (connection.responseCode !in 200..299) error("接口返回 ${connection.responseCode}")
+                JSONObject(response).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim().orEmpty().ifBlank { error("接口没有返回内容") }
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 

@@ -57,12 +57,14 @@ import com.baituantuan.pet.data.UserSchedule
 import com.baituantuan.pet.data.WeatherService
 import com.baituantuan.pet.data.WeatherSnapshot
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
+import com.baituantuan.pet.engine.LocalSpeechEngine
 import com.baituantuan.pet.engine.OpenAiCompatibleGateway
 import com.baituantuan.pet.game.CatchStarsScreen
 import com.baituantuan.pet.game.RockPaperScissorsScreen
 import com.baituantuan.pet.overlay.PetOverlayService
 import com.baituantuan.pet.ui.LightDayDialog
 import com.baituantuan.pet.ui.AfterSchoolNoteDialog
+import com.baituantuan.pet.ui.AiChatScreen
 import com.baituantuan.pet.ui.MemoryBookDialog
 import com.baituantuan.pet.ui.PetStatusPanel
 import com.baituantuan.pet.ui.SettingsScreen
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
     private val lightDayStore by lazy { LightDayStore(applicationContext) }
     private val feedback by lazy { AndroidFeedbackPlayer() }
     private val aiGateway by lazy { OpenAiCompatibleGateway() }
+    private val localSpeechEngine by lazy { LocalSpeechEngine(applicationContext) }
     private var waitingForOverlayPermission = false
     private var overlayRunning by mutableStateOf(PetOverlayService.isRunning)
     private var openGameTrigger by mutableIntStateOf(0)
@@ -123,6 +126,7 @@ class MainActivity : ComponentActivity() {
         var nameInput by remember { mutableStateOf("") }
         val running = overlayRunning
         var showSettings by remember { mutableStateOf(false) }
+        var showChat by remember { mutableStateOf(false) }
         var schedule by remember { mutableStateOf(UserSchedule()) }
         var petState by remember { mutableStateOf(PetState()) }
         var showPanel by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) }
@@ -655,6 +659,15 @@ class MainActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(11.dp)
                         ) {
                             FeatureTile(
+                                icon = "☁",
+                                iconTint = PinkMain,
+                                title = "和团团聊天",
+                                subtitle = if (aiConfig.isReady) "AI 已连接 · 随时来聊" else "本地陪伴也可以先聊",
+                                brush = Brush.linearGradient(listOf(Color(0xFFFFF0F7), Color(0xFFF0ECFF))),
+                                modifier = Modifier.weight(1f),
+                                onClick = { showChat = true }
+                            )
+                            FeatureTile(
                                 icon = "★",
                                 iconTint = VioletMain,
                                 title = "接住星星",
@@ -663,23 +676,24 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.weight(1f),
                                 onClick = { showGame = true }
                             )
-                            FeatureTile(
-                                icon = "☁",
-                                iconTint = SkyMain,
-                                title = "今天的轻松日",
-                                subtitle = "本周剩余 $remainingLightDays / ${LightDayStore.MAX_PER_WEEK} 次",
-                                brush = Brush.linearGradient(listOf(Color(0xFFFFF5F9), Color(0xFFEAF5FF))),
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    lifecycleScope.launch {
-                                        val latestLightDay = lightDayStore.readWeeklyStatus()
-                                        lightDayStatus = latestLightDay
-                                        remainingLightDays = latestLightDay.remainingCount
-                                        showLightDay = true
-                                    }
-                                }
-                            )
                         }
+
+                        FeatureTile(
+                            icon = "☀",
+                            iconTint = SkyMain,
+                            title = "今天的轻松日",
+                            subtitle = "本周剩余 $remainingLightDays / ${LightDayStore.MAX_PER_WEEK} 次",
+                            brush = Brush.linearGradient(listOf(Color(0xFFFFF5F9), Color(0xFFEAF5FF))),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                lifecycleScope.launch {
+                                    val latestLightDay = lightDayStore.readWeeklyStatus()
+                                    lightDayStatus = latestLightDay
+                                    remainingLightDays = latestLightDay.remainingCount
+                                    showLightDay = true
+                                }
+                            }
+                        )
 
                         // 5.2 和团团猜拳小游戏入口条
                         Surface(
@@ -1124,6 +1138,23 @@ class MainActivity : ComponentActivity() {
 
                         Spacer(Modifier.height(10.dp))
                     }
+                }
+
+                if (showChat) {
+                    AiChatScreen(
+                        config = aiConfig,
+                        gateway = aiGateway,
+                        localReply = { text ->
+                            val trigger = when {
+                                text.contains(Regex("累|困|疲惫|压力")) -> "user_mood_tired"
+                                text.contains(Regex("难过|伤心|崩溃|低落")) -> "user_mood_low"
+                                text.contains(Regex("开心|高兴|太好")) -> "user_mood_good"
+                                else -> "tap"
+                            }
+                            localSpeechEngine.choose(trigger, petState, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
+                        },
+                        onDismiss = { showChat = false }
+                    )
                 }
 
                 if (showPanel) {
