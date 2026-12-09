@@ -62,7 +62,7 @@ fun SettingsScreen(
     var aiUrl by remember(aiConfig) { mutableStateOf(aiConfig.baseUrl) }
     var aiKey by remember(aiConfig) { mutableStateOf(aiConfig.apiKey) }
     var aiModel by remember(aiConfig) { mutableStateOf(aiConfig.model) }
-    var aiPersona by remember(aiConfig) { mutableStateOf(aiConfig.persona) }
+    var aiPreferences by remember(aiConfig) { mutableStateOf(aiConfig.userPreferences) }
     var modelMenuOpen by remember { mutableStateOf(false) }
 
     Column(
@@ -103,11 +103,11 @@ fun SettingsScreen(
                         aiModels.forEach { model -> DropdownMenuItem(text = { Text(model) }, onClick = { aiModel = model; modelMenuOpen = false }) }
                     }
                 }
-                OutlinedTextField(value = aiPersona, onValueChange = { aiPersona = it }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 5, label = { Text("团团的性格设定") }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                OutlinedTextField(value = aiPreferences, onValueChange = { aiPreferences = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, label = { Text("你的偏好与相处习惯") }, placeholder = { Text("例如：喜欢被叫小名、工作日少打扰、喜欢简短回应") }, supportingText = { Text("会作为长期记忆提示带给团团，不会发送 API Key") }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SettingsViolet, unfocusedBorderColor = Color(0x407C73D6), focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
                 if (aiStatus.isNotBlank()) Text(aiStatus, style = MaterialTheme.typography.labelSmall, color = if (aiStatus.startsWith("已") || aiStatus.startsWith("成功")) Color(0xFF267C63) else Color(0xFFB84D78))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { onFetchAiModels(AiConfig(aiName, aiUrl, aiKey, aiModel, aiPersona)) }, enabled = !aiBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, SettingsViolet)) { Text(if (aiBusy) "连接中…" else "获取模型") }
-                    Button(onClick = { onSaveAiConfig(AiConfig(aiName, aiUrl, aiKey, aiModel, aiPersona)) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = SettingsViolet)) { Text("保存设置") }
+                    OutlinedButton(onClick = { onFetchAiModels(AiConfig(userName = aiName, baseUrl = aiUrl, apiKey = aiKey, model = aiModel, userPreferences = aiPreferences)) }, enabled = !aiBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, SettingsViolet)) { Text(if (aiBusy) "连接中…" else "获取模型") }
+                    Button(onClick = { onSaveAiConfig(AiConfig(userName = aiName, baseUrl = aiUrl, apiKey = aiKey, model = aiModel, userPreferences = aiPreferences)) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = SettingsViolet)) { Text("保存设置") }
                 }
             }
         }

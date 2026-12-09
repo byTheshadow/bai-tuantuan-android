@@ -16,7 +16,10 @@ import com.baituantuan.pet.MainActivity
 import com.baituantuan.pet.R
 import com.baituantuan.pet.engine.LocalSpeechEngine
 import com.baituantuan.pet.engine.AndroidFeedbackPlayer
+import com.baituantuan.pet.engine.OpenAiCompatibleGateway
+import com.baituantuan.pet.engine.AiConversationMemory
 import com.baituantuan.pet.data.AppPreferences
+import com.baituantuan.pet.data.buildAiSystemPrompt
 import com.baituantuan.pet.data.PetFood
 import com.baituantuan.pet.data.PetStateEngine
 import com.baituantuan.pet.data.UserMood
@@ -29,8 +32,11 @@ import kotlinx.coroutines.launch
 class PetOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: PetOverlayView? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
     private val scope = CoroutineScope(Dispatchers.IO)
     private val prefs by lazy { AppPreferences(applicationContext) }
+    private val aiGateway by lazy { OpenAiCompatibleGateway() }
+    private val quickSpeech by lazy { LocalSpeechEngine(applicationContext) }
     private val handler = Handler(Looper.getMainLooper())
     private val feedback = AndroidFeedbackPlayer()
     private val reminderCheck = Runnable { checkProactiveReminderAndScheduleNext() }
@@ -238,6 +244,12 @@ class PetOverlayService : Service() {
                 putExtra(MainActivity.EXTRA_OPEN_LIGHT_DAY, true)
             }
             startActivity(lightDayIntent)
+        }, onQuickChatMessage = { text -> handleQuickChat(text) }, onQuickChatInputMode = { enabled -> setQuickChatInputMode(enabled) }, onOpenFullChat = {
+            val chatIntent = Intent(this@PetOverlayService, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_CHAT, true)
+            }
+            startActivity(chatIntent)
         })
         scope.launch {
             val percent = prefs.readPetSizePercent()
@@ -282,7 +294,50 @@ class PetOverlayService : Service() {
             x = (screenWidth - initialWidth).coerceAtLeast(0)
             y = 120
         }
+        overlayParams = params
         runCatching { windowManager?.addView(overlayView, params) }
+    }
+
+    private fun setQuickChatInputMode(enabled: Boolean) {
+        handler.post {
+            val view = overlayView ?: return@post
+            val params = overlayParams ?: return@post
+            params.flags = if (enabled) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { windowManager?.updateViewLayout(view, params) }
+        }
+    }
+
+    private fun handleQuickChat(text: String) {
+        scope.launch {
+            AiConversationMemory.withRequestLock {
+                val config = prefs.readAiConfig()
+                val state = prefs.readPetState()
+                val schedule = prefs.readSchedule()
+                val weatherCity = prefs.readWeatherSnapshot().city
+                val soundEnabled = prefs.readSoundEnabled()
+                val hapticEnabled = prefs.readHapticEnabled()
+                AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", text))
+                val turns = buildList {
+                    add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, prefs.readUserName(), state, schedule, weatherCity, soundEnabled, hapticEnabled)))
+                    addAll(AiConversationMemory.snapshot())
+                }
+                val result = if (config.isReady) aiGateway.chat(config, turns) else Result.failure(IllegalStateException("AI 尚未配置"))
+                val answer = result.getOrElse {
+                    val trigger = when {
+                        text.contains(Regex("累|困|疲惫|压力")) -> "user_mood_tired"
+                        text.contains(Regex("难过|伤心|崩溃|低落")) -> "user_mood_low"
+                        text.contains(Regex("开心|高兴|太好")) -> "user_mood_good"
+                        else -> "tap"
+                    }
+                    quickSpeech.choose(trigger, state, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
+                }
+                AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                handler.post {
+                    overlayView?.setQuickChatReply(answer, result.isFailure)
+                    overlayView?.setQuickChatBusy(false)
+                }
+            }
+        }
     }
 
     private fun syncFeedbackSettings() {
@@ -392,6 +447,22 @@ class PetOverlayService : Service() {
     }
 
     override fun onDestroy() { isRunning = false; handler.removeCallbacks(reminderCheck); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
+
+    /** Keep the overlay alive when the launcher task is dismissed from recents. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (Settings.canDrawOverlays(this)) {
+            val restartIntent = Intent(applicationContext, PetOverlayService::class.java)
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    applicationContext.startForegroundService(restartIntent)
+                } else {
+                    applicationContext.startService(restartIntent)
+                }
+            }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun notification() = Notification.Builder(this, CHANNEL_ID)

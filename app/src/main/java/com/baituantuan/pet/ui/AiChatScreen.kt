@@ -1,7 +1,14 @@
 package com.baituantuan.pet.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,20 +52,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baituantuan.pet.data.AiConfig
+import com.baituantuan.pet.data.PetState
+import com.baituantuan.pet.data.UserSchedule
+import com.baituantuan.pet.data.buildAiSystemPrompt
 import com.baituantuan.pet.engine.OpenAiCompatibleGateway
+import com.baituantuan.pet.engine.AiConversationMemory
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 private val ChatInk = Color(0xFF44386E)
 private val ChatSub = Color(0xFF817A9D)
 private val ChatPink = Color(0xFFF28DB5)
+private val ChatBlue = Color(0xFF79B8EF)
 private val ChatViolet = Color(0xFF8A7AD9)
+private val ChatMint = Color(0xFF62C5AD)
 
 private data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -74,10 +90,18 @@ fun AiChatScreen(
     config: AiConfig,
     gateway: OpenAiCompatibleGateway,
     localReply: (String) -> String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    userName: String? = null,
+    petState: PetState = PetState(),
+    schedule: UserSchedule = UserSchedule(),
+    weatherCity: String = "",
+    soundEnabled: Boolean = true,
+    hapticEnabled: Boolean = true
 ) {
     var input by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
+    var messages by remember {
+        mutableStateOf(AiConversationMemory.snapshot().map { ChatMessage(role = it.role, text = it.content) })
+    }
     var selected by remember { mutableStateOf<ChatMessage?>(null) }
     var sending by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -85,8 +109,8 @@ fun AiChatScreen(
     val snackbar = remember { SnackbarHostState() }
 
     fun conversation(): List<OpenAiCompatibleGateway.ChatTurn> = buildList {
-        add(OpenAiCompatibleGateway.ChatTurn("system", config.persona + "\n用户的称呼是「${config.userName.ifBlank { "你" }}」。"))
-        messages.filter { !it.pending }.takeLast(20).forEach { add(OpenAiCompatibleGateway.ChatTurn(it.role, it.text)) }
+        add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, userName, petState, schedule, weatherCity, soundEnabled, hapticEnabled)))
+        AiConversationMemory.snapshot().forEach { add(it) }
     }
 
     fun send(text: String, replaceId: String? = null) {
@@ -96,13 +120,22 @@ fun AiChatScreen(
         input = ""
         val user = if (replaceId == null) ChatMessage(role = "user", text = clean) else null
         val pending = ChatMessage(role = "assistant", text = "", pending = true)
+        val previousAssistant = messages.firstOrNull { it.id == replaceId }?.text
         messages = if (replaceId == null) messages + listOfNotNull(user, pending) else messages.map { if (it.id == replaceId) pending else it }
         scope.launch {
-            val result = if (config.isReady) gateway.chat(config, conversation()) else Result.failure(IllegalStateException("AI 尚未配置"))
-            val answer = result.getOrElse { localReply(clean) }
-            val usedFallback = result.isFailure
-            messages = messages.map { if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = usedFallback) else it }
-            sending = false
+            AiConversationMemory.withRequestLock {
+                if (replaceId == null) AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", clean))
+                val result = if (config.isReady) gateway.chat(config, conversation()) else Result.failure(IllegalStateException("AI 尚未配置"))
+                val answer = result.getOrElse { localReply(clean) }
+                val usedFallback = result.isFailure
+                if (replaceId != null && previousAssistant != null) {
+                    AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
+                } else {
+                    AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                }
+                messages = messages.map { if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = usedFallback) else it }
+                sending = false
+            }
         }
     }
 
@@ -110,21 +143,25 @@ fun AiChatScreen(
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFF5FB), Color(0xFFF0F2FF)))) .imePadding()) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFF8FB), Color(0xFFEEF6FF), Color(0xFFF5EFFF)))).cloudPolka().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(Modifier.size(38.dp), shape = CircleShape, color = Color.White, shadowElevation = 2.dp) { Box(contentAlignment = Alignment.Center) { Text("☁", fontSize = 20.sp) } }
+                        CloudAvatar(size = 40.dp, thinking = sending)
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text("和团团聊天", color = ChatInk, fontWeight = FontWeight.Bold)
-                            Text(if (sending) "团团正在想一想…" else "在线 · 软乎乎的", style = MaterialTheme.typography.labelSmall, color = if (sending) ChatPink else ChatSub)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).background(if (sending) ChatPink else ChatMint, CircleShape))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (sending) "团团正在想一想…" else "在线 · 软乎乎的", style = MaterialTheme.typography.labelSmall, color = if (sending) ChatPink else ChatSub)
+                            }
                         }
                     }
                 },
                 navigationIcon = { IconButton(onClick = onDismiss) { Text("‹", fontSize = 34.sp, color = ChatInk) } },
-                actions = { TextButton(onClick = { messages = emptyList() }, enabled = messages.isNotEmpty() && !sending) { Text("清空", color = ChatViolet) } },
+                actions = { TextButton(onClick = { messages = emptyList(); AiConversationMemory.clear() }, enabled = messages.isNotEmpty() && !sending) { Text("清空", color = ChatViolet) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
             if (messages.isEmpty()) {
@@ -144,7 +181,7 @@ fun AiChatScreen(
                     items(messages, key = { it.id }) { message ->
                         val isUser = message.role == "user"
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
-                            if (!isUser) Text("☁", modifier = Modifier.padding(end = 6.dp), fontSize = 20.sp)
+                            if (!isUser) CloudAvatar(size = 28.dp, thinking = message.pending)
                             Surface(modifier = Modifier.combinedClickable(enabled = !isUser && !message.pending, onClick = {}, onLongClick = { selected = message }), shape = RoundedCornerShape(20.dp, 20.dp, if (isUser) 5.dp else 20.dp, if (isUser) 20.dp else 5.dp), color = if (isUser) Color(0xFFE9E1FF) else Color.White, shadowElevation = 2.dp) {
                                 Column(Modifier.padding(horizontal = 15.dp, vertical = 11.dp)) {
                                     Text(if (message.pending) "♥  ♥  ♥" else message.text, color = ChatInk, style = MaterialTheme.typography.bodyLarge)
@@ -182,4 +219,46 @@ fun AiChatScreen(
             }) { Text("删除", color = ChatPink) } }
         )
     }
+}
+
+@Composable
+private fun CloudAvatar(size: androidx.compose.ui.unit.Dp, thinking: Boolean = false) {
+    val transition = rememberInfiniteTransition(label = "chat_cloud")
+    val bob by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(if (thinking) 520 else 1800, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "cloud_bob"
+    )
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                translationY = -bob * (if (thinking) 3.dp else 1.dp).toPx()
+                rotationZ = if (thinking) (bob - 0.5f) * 10f else 0f
+            }
+            .shadow(4.dp, CircleShape, spotColor = Color(0x44967FC5))
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color.White, Color(0xFFDCEEFF))))
+            .border(2.dp, Color(0xFFFFC6DC), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("☁", fontSize = (size.value * 0.48f).sp, color = Color(0xFFB9A8EF))
+    }
+}
+
+private fun Modifier.cloudPolka(): Modifier = drawBehind {
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x66FFD7E8), Color.Transparent)),
+        radius = size.width * 0.55f,
+        center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.08f)
+    )
+    drawCircle(
+        Brush.radialGradient(listOf(Color(0x66CCEAFF), Color.Transparent)),
+        radius = size.width * 0.55f,
+        center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.16f)
+    )
 }

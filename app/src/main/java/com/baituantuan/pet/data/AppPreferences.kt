@@ -69,6 +69,7 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         val aiApiKey = stringPreferencesKey("ai_api_key")
         val aiModel = stringPreferencesKey("ai_model")
         val aiPersona = stringPreferencesKey("ai_persona")
+        val aiUserPreferences = stringPreferencesKey("ai_user_preferences")
     }
 
     private fun todayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -363,7 +364,9 @@ class AppPreferences(private val context: Context) : LocalStateStore {
             baseUrl = p[Keys.aiBaseUrl].orEmpty(),
             apiKey = p[Keys.aiApiKey].orEmpty(),
             model = p[Keys.aiModel].orEmpty(),
-            persona = p[Keys.aiPersona] ?: AiConfig.DEFAULT_PERSONA
+            // 人设是应用内固定的保密设定，不从用户可写入的偏好中恢复。
+            persona = AiConfig.DEFAULT_PERSONA,
+            userPreferences = p[Keys.aiUserPreferences].orEmpty()
         )
     }
 
@@ -373,7 +376,8 @@ class AppPreferences(private val context: Context) : LocalStateStore {
             p[Keys.aiBaseUrl] = AiConfig.normalizeBaseUrl(config.baseUrl)
             p[Keys.aiApiKey] = config.apiKey.trim()
             p[Keys.aiModel] = config.model.trim()
-            p[Keys.aiPersona] = config.persona.trim().ifBlank { AiConfig.DEFAULT_PERSONA }
+            p[Keys.aiPersona] = AiConfig.DEFAULT_PERSONA
+            p[Keys.aiUserPreferences] = config.userPreferences.trim()
         }
     }
 

@@ -44,7 +44,9 @@ class OpenAiCompatibleGateway {
                 val body = JSONObject().apply {
                     put("model", config.model)
                     put("messages", org.json.JSONArray().apply {
-                        messages.takeLast(20).forEach { turn ->
+                        val systemTurns = messages.filter { it.role == "system" }.take(1)
+                        val contextTurns = messages.filterNot { it.role == "system" }.takeLast(20)
+                        (systemTurns + contextTurns).forEach { turn ->
                             put(JSONObject().put("role", turn.role).put("content", turn.content))
                         }
                     })

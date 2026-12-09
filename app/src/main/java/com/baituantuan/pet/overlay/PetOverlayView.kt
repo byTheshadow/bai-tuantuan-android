@@ -12,6 +12,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.EditText
+import android.text.InputType
+import android.view.inputmethod.InputMethodManager
 import android.graphics.drawable.GradientDrawable
 import android.view.WindowManager
 import android.view.View
@@ -140,7 +143,10 @@ class PetOverlayView(
     private val onPlayCatchStars: () -> Unit = {},
     private val onPlayRps: () -> Unit = {},
     private val onFeedFood: (PetFood) -> Unit = {},
-    private val onOpenLightDay: () -> Unit = {}
+    private val onOpenLightDay: () -> Unit = {},
+    private val onQuickChatMessage: (String) -> Unit = {},
+    private val onQuickChatInputMode: (Boolean) -> Unit = {},
+    private val onOpenFullChat: () -> Unit = {}
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).toInt()
@@ -229,6 +235,81 @@ class PetOverlayView(
         setPadding(dp(8), dp(8), dp(8), dp(8))
         background = rounded(Color.rgb(245, 250, 255), dpF(16f), Color.rgb(198, 221, 246), dp(1))
         visibility = GONE
+    }
+    private val quickChatReply = TextView(context).apply {
+        text = "想说什么都可以，团团会轻轻听着～"
+        setTextColor(Color.rgb(68, 56, 110))
+        textSize = 12f
+        maxLines = 2
+        setPadding(dp(10), dp(7), dp(10), dp(7))
+        background = rounded(Color.WHITE, dpF(14f), Color.rgb(255, 214, 230), dp(1))
+    }
+    private val quickChatInput = EditText(context).apply {
+        hint = "和团团说一句…"
+        hintTextColors = android.content.res.ColorStateList.valueOf(Color.rgb(129, 122, 157))
+        setTextColor(Color.rgb(68, 56, 110))
+        textSize = 12.5f
+        maxLines = 2
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        setPadding(dp(11), dp(4), dp(11), dp(4))
+        background = rounded(Color.WHITE, dpF(16f), Color.rgb(220, 210, 246), dp(1))
+        setOnFocusChangeListener { _, hasFocus -> onQuickChatInputMode(hasFocus) }
+        setOnTouchListener { view, event ->
+            if (event.action == android.view.MotionEvent.ACTION_DOWN) {
+                onQuickChatInputMode(true)
+                post {
+                    view.requestFocus()
+                    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                        ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+            false
+        }
+    }
+    private val quickChatSend = TextView(context).apply {
+        text = "↑"
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        textSize = 19f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        background = rounded(Color.rgb(242, 141, 181), dpF(16f))
+    }
+    private val quickChatCard = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(10), dp(10), dp(10), dp(10))
+        background = rounded(Color.rgb(255, 240, 247), dpF(18f), Color.rgb(255, 205, 224), dp(1))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply {
+                text = "☁  和团团聊聊"
+                setTextColor(Color.rgb(68, 56, 110))
+                textSize = 13.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(context).apply {
+                text = "展开完整聊天  ›"
+                setTextColor(Color.rgb(138, 122, 217))
+                textSize = 11f
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onOpenFullChat() }
+            })
+        }, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        addView(quickChatReply, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(quickChatInput, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(7) })
+            addView(quickChatSend, LinearLayout.LayoutParams(dp(42), dp(42)))
+        }, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
+        quickChatSend.setOnClickListener {
+            val text = quickChatInput.text?.toString().orEmpty().trim()
+            if (text.isNotBlank() && quickChatSend.isEnabled) {
+                setQuickChatBusy(true)
+                onQuickChatMessage(text)
+            }
+        }
     }
     private val statusContent = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -345,7 +426,10 @@ class PetOverlayView(
         }
         addView(primaryActionsRow, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
 
-        // 3.5 食物与饮品投喂抽屉（点击「投喂团团」展开）
+        // 3.5 长按面板内的轻量 AI 对话入口：保留面板上下文，不强迫用户离开当前 App。
+        addView(quickChatCard, LinearLayout.LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
+
+        // 3.6 食物与饮品投喂抽屉（点击「投喂团团」展开）
         foodDrawer.apply {
             addView(TextView(context).apply {
                 text = "挑一样喂给白团团吧："
@@ -761,12 +845,35 @@ class PetOverlayView(
         }
     }
     fun hideStatus() {
+        quickChatInput.clearFocus()
+        setQuickChatInputMode(false)
         foodDrawer.visibility = GONE
         statusPanel.visibility = GONE
         syncWindowBounds(expanded = false)
         if (isDockedPose) {
             setEdgePose(dockedEdge)
         }
+    }
+
+    private fun setQuickChatInputMode(enabled: Boolean) {
+        onQuickChatInputMode(enabled)
+    }
+
+    fun setQuickChatBusy(busy: Boolean) {
+        quickChatInput.isEnabled = !busy
+        quickChatSend.isEnabled = !busy
+        quickChatSend.text = if (busy) "…" else "↑"
+        if (!busy) {
+            quickChatInput.clearFocus()
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.hideSoftInputFromWindow(quickChatInput.windowToken, 0)
+            setQuickChatInputMode(false)
+        }
+    }
+
+    fun setQuickChatReply(text: String, fallback: Boolean = false) {
+        quickChatReply.text = if (fallback) "☁ $text\n本地陪伴语料 · 网络暂时没接上" else text
+        quickChatReply.setTextColor(if (fallback) Color.rgb(184, 77, 120) else Color.rgb(68, 56, 110))
     }
     fun hideToHandle() {
         isHiddenToHandle = true

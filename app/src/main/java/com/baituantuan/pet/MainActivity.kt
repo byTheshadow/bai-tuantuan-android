@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_GAME = "open_catch_stars_game"
         const val EXTRA_OPEN_RPS_GAME = "open_rps_game"
         const val EXTRA_OPEN_LIGHT_DAY = "open_light_day"
+        const val EXTRA_OPEN_CHAT = "open_ai_chat"
     }
 
     private val prefs by lazy { AppPreferences(applicationContext) }
@@ -102,9 +103,12 @@ class MainActivity : ComponentActivity() {
     private var openGameTrigger by mutableIntStateOf(0)
     private var openRpsGameTrigger by mutableIntStateOf(0)
     private var openLightDayTrigger by mutableIntStateOf(0)
+    private var openChatOnCreate = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openChatOnCreate = openChatOnCreate || intent.getBooleanExtra(EXTRA_OPEN_CHAT, false)
+        intent.removeExtra(EXTRA_OPEN_CHAT)
         if (intent.getBooleanExtra(EXTRA_OPEN_GAME, false)) {
             openGameTrigger += 1
             intent.removeExtra(EXTRA_OPEN_GAME)
@@ -126,7 +130,7 @@ class MainActivity : ComponentActivity() {
         var nameInput by remember { mutableStateOf("") }
         val running = overlayRunning
         var showSettings by remember { mutableStateOf(false) }
-        var showChat by remember { mutableStateOf(false) }
+        var showChat by remember { mutableStateOf(openChatOnCreate) }
         var schedule by remember { mutableStateOf(UserSchedule()) }
         var petState by remember { mutableStateOf(PetState()) }
         var showPanel by remember { mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) }
@@ -1153,7 +1157,13 @@ class MainActivity : ComponentActivity() {
                             }
                             localSpeechEngine.choose(trigger, petState, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
                         },
-                        onDismiss = { showChat = false }
+                        userName = name,
+                        petState = petState,
+                        schedule = schedule,
+                        weatherCity = weatherCity,
+                        soundEnabled = soundEnabled,
+                        hapticEnabled = hapticEnabled,
+                        onDismiss = { showChat = false; openChatOnCreate = false; intent.removeExtra(EXTRA_OPEN_CHAT) }
                     )
                 }
 
@@ -1396,6 +1406,8 @@ class MainActivity : ComponentActivity() {
         } else if (intent.getBooleanExtra(EXTRA_OPEN_LIGHT_DAY, false)) {
             openLightDayTrigger += 1
             intent.removeExtra(EXTRA_OPEN_LIGHT_DAY)
+        } else if (intent.getBooleanExtra(EXTRA_OPEN_CHAT, false)) {
+            recreate()
         } else if (intent.getBooleanExtra(EXTRA_OPEN_PANEL, false)) {
             recreate()
         }
