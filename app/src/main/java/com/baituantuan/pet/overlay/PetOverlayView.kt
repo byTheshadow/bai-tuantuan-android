@@ -699,10 +699,9 @@ class PetOverlayView(
             rightMargin = dp(4)
             topMargin = petSizePx + dp(46)
         })
-        addView(hideHandle, LayoutParams(dp(40), dp(64)).apply {
-            gravity = Gravity.TOP or Gravity.END
-            topMargin = dp(42)
-        })
+        // 隐藏态窗口会缩小到把手尺寸；把手必须填满整个窗口，避免父子
+        // View 在贴边重布局时因 END/START 重力和固定尺寸不同步而被裁剪。
+        addView(hideHandle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         petImage.setOnTouchListener { _, event -> handleTouchEvent(event) }
         setOnClickListener { if (statusPanel.visibility == VISIBLE) hideStatus() }
         speechBubble.setOnClickListener { }
@@ -970,10 +969,9 @@ class PetOverlayView(
             setStroke(dp(1), Color.rgb(188, 214, 246))
         }
         (hideHandle.layoutParams as? LayoutParams)?.let {
-            it.width = hiddenHandleWidthPx()
-            it.height = hiddenHandleHeightPx()
-            it.gravity = if (dockBottom) Gravity.TOP or Gravity.START
-            else Gravity.TOP or if (dockLeft) Gravity.START else Gravity.END
+            it.width = LayoutParams.MATCH_PARENT
+            it.height = LayoutParams.MATCH_PARENT
+            it.gravity = Gravity.TOP or Gravity.START
             hideHandle.layoutParams = it
         }
         hideHandle.requestLayout()
