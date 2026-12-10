@@ -135,7 +135,7 @@ fun AiChatScreen(
         val previousAssistant = messages.firstOrNull { it.id == replaceId }?.text
         messages = (if (replaceId == null) messages + listOfNotNull(user, pending) else messages.map { if (it.id == replaceId) pending else it }).takeLast(MAX_VISIBLE_MESSAGES)
         // A retry uses only the visible history preceding that answer, not later turns.
-        val retryTurns = if (replaceId == null) null else buildList {
+        val retryTurns: List<OpenAiCompatibleGateway.ChatTurn>? = if (replaceId == null) null else buildList<OpenAiCompatibleGateway.ChatTurn> {
             add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, userName, petState, schedule, weatherCity, soundEnabled, hapticEnabled)))
             addAll(messages.takeWhile { it.id != pending.id }.takeLast(20).map { OpenAiCompatibleGateway.ChatTurn(it.role, it.text) })
         }
