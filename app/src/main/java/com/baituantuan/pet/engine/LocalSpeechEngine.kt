@@ -12,6 +12,7 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
     companion object {
         private val recentLineIds = ArrayDeque<String>()
         private var cachedLines: List<JSONObject>? = null
+        private var cachedLinesByCategory: Map<String, List<JSONObject>>? = null
         private const val MAX_RECENT_IDS = 8
 
         @Synchronized
@@ -27,7 +28,14 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
                     }
             }.getOrDefault(emptyList())
             cachedLines = loaded
+            cachedLinesByCategory = loaded.groupBy { it.optString("category") }
             return loaded
+        }
+
+        @Synchronized
+        private fun speechLinesByCategory(context: Context): Map<String, List<JSONObject>> {
+            speechLines(context)
+            return cachedLinesByCategory.orEmpty()
         }
 
         @Synchronized
@@ -44,11 +52,19 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
         }
     }
 
+    fun chooseChat(text: String, state: PetState, userInitiated: Boolean = true): SpeechLine? =
+        choose(chatTrigger(text), state, userInitiated)
+
     override fun choose(trigger: String, state: PetState, userInitiated: Boolean): SpeechLine? {
         val lines = speechLines(context)
         if (lines.isEmpty()) return fallback(trigger)
+        val indexedLines = speechLinesByCategory(context)
+        val sourceLines = categoriesForTrigger(trigger)
+            ?.flatMap { indexedLines[it].orEmpty() }
+            ?.distinctBy { it.optString("id") }
+            ?: lines
 
-        val candidates = lines.mapNotNull { item ->
+        val candidates = sourceLines.mapNotNull { item ->
             val policy = item.optJSONObject("quietModePolicy")
             if (!matchesTrigger(item, trigger)) return@mapNotNull null
             if (!userInitiated && isQuietHours() && policy?.optBoolean("allowedInQuietHours", false) != true) return@mapNotNull null
@@ -102,7 +118,36 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
             "user_mood_okay" -> category in setOf("noon_emotion", "daily_mood", "evening", "daytime", "return", "tap")
             "user_mood_tired" -> category in setOf("noon_emotion", "evening", "sleepy", "low_mood_care", "late_night_care")
             "user_mood_low", "user_mood_sad" -> category in setOf("low_mood_care", "emotional_suppression")
+            "chat_greeting", "chat_companion", "chat_listening", "chat_follow_up", "chat_story" -> category == trigger
             else -> false
+        }
+    }
+
+    private fun categoriesForTrigger(trigger: String): Set<String>? = when (trigger) {
+        "tap" -> setOf("tap", "daytime", "evening", "morning", "late_night", "welcome", "return", "kaomoji")
+        "long_press", "pat_head" -> setOf("hold", "intimacy", "return", "kaomoji")
+        "feed" -> setOf("feeding", "meal_care")
+        "game" -> setOf("game")
+        "morning" -> setOf("morning")
+        "breakfast" -> setOf("breakfast")
+        "meal" -> setOf("meal_care")
+        "sleep" -> setOf("sleepy", "late_night", "late_night_care")
+        "user_mood_good" -> setOf("daytime", "return", "tap", "evening", "morning")
+        "user_mood_okay" -> setOf("noon_emotion", "daily_mood", "evening", "daytime", "return", "tap")
+        "user_mood_tired" -> setOf("noon_emotion", "evening", "sleepy", "low_mood_care", "late_night_care")
+        "user_mood_low", "user_mood_sad" -> setOf("low_mood_care", "emotional_suppression")
+        "chat_greeting", "chat_companion", "chat_listening", "chat_follow_up", "chat_story" -> setOf(trigger)
+        else -> null
+    }
+
+    private fun chatTrigger(text: String): String {
+        val clean = text.trim()
+        return when {
+            clean.contains(Regex("故事|童话|讲个|讲一段|小故事")) -> "chat_story"
+            clean.contains(Regex("难过|伤心|崩溃|低落|焦虑|压力|委屈|烦躁|孤单|害怕|撑不住|累|困|疲惫|不太好")) -> "chat_listening"
+            clean.length <= 20 && clean.matches(Regex(".*(早安|早上好|晚上好|晚安|你好|嗨|哈喽|hello|hi|在吗|你在吗).*", RegexOption.IGNORE_CASE)) -> "chat_greeting"
+            clean.contains(Regex("为什么|怎么|如何|什么|哪一|哪个|可以吗|要不要|你觉得|告诉我|分享|后来|最近|聊聊")) -> "chat_follow_up"
+            else -> "chat_companion"
         }
     }
 
@@ -134,6 +179,7 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
         if (trigger == "user_mood_low" && category in setOf("low_mood_care", "emotional_suppression")) score += 10
         if (trigger == "user_mood_tired" && category in setOf("sleepy", "noon_emotion", "low_mood_care")) score += 6
         if (trigger == "user_mood_good" && category in setOf("return", "tap", "daytime")) score += 6
+        if (trigger.startsWith("chat_") && category == trigger) score += 8
 
         // 慢热亲密度阶段加成：亲密度越高越偏爱亲密/深度陪伴语料
         if (state.intimacy >= 65 && category in setOf("hold", "intimacy", "return", "emotional_suppression")) {
@@ -197,6 +243,11 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
             "user_mood_okay" -> "还好也很好，团团会安静陪着你，不用勉强自己。"
             "user_mood_tired" -> "有点累的话就慢一点，团团陪你把今天拆成小小的一步。"
             "user_mood_low", "user_mood_sad" -> "低落的时候不用马上变好，团团先陪你待一会儿。"
+            "chat_greeting" -> "团团在呢，想到什么都可以慢慢说。"
+            "chat_companion" -> "嗯嗯，团团陪你待一会儿。"
+            "chat_listening" -> "谢谢你告诉团团，先不用急着整理好。"
+            "chat_follow_up" -> "团团在听，你愿意再多说一点点吗？"
+            "chat_story" -> "团团先送你一小段软绵绵的故事。"
             else -> "嗯？团团在这里呢。"
         }
     )

@@ -380,13 +380,8 @@ class PetOverlayService : Service() {
                     }
                     val result = if (config.isReady) aiGateway.chat(config, turns) else Result.failure(IllegalStateException("AI 尚未配置"))
                     val answer = result.getOrElse {
-                        val trigger = when {
-                            text.contains(Regex("累|困|疲惫|压力")) -> "user_mood_tired"
-                            text.contains(Regex("难过|伤心|崩溃|低落")) -> "user_mood_low"
-                            text.contains(Regex("开心|高兴|太好")) -> "user_mood_good"
-                            else -> "tap"
-                        }
-                        quickSpeech.choose(trigger, state, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
+                        quickSpeech.chooseChat(text, state, true)?.text
+                            ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
                     }
                     AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
                     postQuickChatReply(answer, result.isFailure)

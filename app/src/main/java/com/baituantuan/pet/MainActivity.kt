@@ -1149,13 +1149,8 @@ class MainActivity : ComponentActivity() {
                         config = aiConfig,
                         gateway = aiGateway,
                         localReply = { text ->
-                            val trigger = when {
-                                text.contains(Regex("累|困|疲惫|压力")) -> "user_mood_tired"
-                                text.contains(Regex("难过|伤心|崩溃|低落")) -> "user_mood_low"
-                                text.contains(Regex("开心|高兴|太好")) -> "user_mood_good"
-                                else -> "tap"
-                            }
-                            localSpeechEngine.choose(trigger, petState, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
+                            localSpeechEngine.chooseChat(text, petState, true)?.text
+                                ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
                         },
                         userName = name,
                         petState = petState,

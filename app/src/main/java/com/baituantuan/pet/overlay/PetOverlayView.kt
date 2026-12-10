@@ -175,6 +175,7 @@ class PetOverlayView(
     private var snapAnimator: ValueAnimator? = null
     private var poutRotAnimator: ObjectAnimator? = null
     private var poutShiftAnimator: ObjectAnimator? = null
+    private val breathingAnimators = mutableListOf<ObjectAnimator>()
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTask = Runnable { if (!moved) { longPressed = true; onLongPress() } }
     private val idlePoseRefresh = object : Runnable {
@@ -710,15 +711,22 @@ class PetOverlayView(
     }
 
     private fun startBreathing() {
-        ObjectAnimator.ofFloat(petImage, View.SCALE_X, 1f, 1.032f).apply {
+        stopBreathing()
+        breathingAnimators += ObjectAnimator.ofFloat(petImage, View.SCALE_X, 1f, 1.032f).apply {
             duration = 1900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
-        }.start()
-        ObjectAnimator.ofFloat(petImage, View.SCALE_Y, 1f, 1.032f).apply {
+        }
+        breathingAnimators += ObjectAnimator.ofFloat(petImage, View.SCALE_Y, 1f, 1.032f).apply {
             duration = 1900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
-        }.start()
-        ObjectAnimator.ofFloat(petHolder, View.TRANSLATION_Y, 0f, -dpF(2.5f)).apply {
+        }
+        breathingAnimators += ObjectAnimator.ofFloat(petHolder, View.TRANSLATION_Y, 0f, -dpF(2.5f)).apply {
             duration = 2200; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
-        }.start()
+        }
+        breathingAnimators.forEach { it.start() }
+    }
+
+    private fun stopBreathing() {
+        breathingAnimators.forEach { it.cancel() }
+        breathingAnimators.clear()
     }
 
     fun bounce() {
@@ -911,6 +919,7 @@ class PetOverlayView(
     }
     fun hideToHandle() {
         isHiddenToHandle = true
+        stopBreathing()
         foodDrawer.visibility = GONE
         statusPanel.visibility = GONE
         speechBubble.visibility = GONE
@@ -1042,6 +1051,7 @@ class PetOverlayView(
         isHiddenToHandle = false
         hideHandle.visibility = GONE
         petHolder.visibility = VISIBLE
+        startBreathing()
         syncWindowBounds(expanded = false)
         if (isDockedPose) {
             setEdgePose(dockedEdge)
@@ -1496,11 +1506,16 @@ class PetOverlayView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (breathingAnimators.isEmpty() && !isHiddenToHandle) startBreathing()
         scheduleNextIdlePoseRefresh()
     }
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(idlePoseRefresh)
+        stopBreathing()
+        snapAnimator?.cancel()
+        poutRotAnimator?.cancel()
+        poutShiftAnimator?.cancel()
         super.onDetachedFromWindow()
     }
 
