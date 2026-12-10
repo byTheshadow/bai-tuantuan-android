@@ -58,9 +58,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
 import com.baituantuan.pet.data.AiConfig
 import com.baituantuan.pet.data.PetState
 import com.baituantuan.pet.data.UserSchedule
@@ -106,9 +108,11 @@ fun AiChatScreen(
     }
     var selected by remember { mutableStateOf<ChatMessage?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var composerHeightPx by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val snackbarBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() + 8.dp }
 
     fun conversation(): List<OpenAiCompatibleGateway.ChatTurn> = buildList {
         add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, userName, petState, schedule, weatherCity, soundEnabled, hapticEnabled)))
@@ -214,12 +218,12 @@ fun AiChatScreen(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().onSizeChanged { composerHeightPx = it.height }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), maxLines = 4, placeholder = { Text("和团团说点什么…", color = ChatSub) }, shape = RoundedCornerShape(22.dp), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = ChatViolet, unfocusedBorderColor = Color.White, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
                 Button(onClick = { send(input) }, enabled = input.isNotBlank() && !sending, modifier = Modifier.size(54.dp), shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), colors = ButtonDefaults.buttonColors(containerColor = ChatPink)) { Text("↑", fontSize = 24.sp) }
             }
         }
-        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 82.dp))
+        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = snackbarBottomPadding))
     }
 
     selected?.let { message ->
