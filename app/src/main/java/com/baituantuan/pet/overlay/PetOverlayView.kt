@@ -712,6 +712,7 @@ class PetOverlayView(
 
     private fun startBreathing() {
         stopBreathing()
+        if (!isAttachedToWindow || isHiddenToHandle) return
         breathingAnimators += ObjectAnimator.ofFloat(petImage, View.SCALE_X, 1f, 1.032f).apply {
             duration = 1900; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
         }
@@ -1511,12 +1512,19 @@ class PetOverlayView(
     }
 
     override fun onDetachedFromWindow() {
-        handler.removeCallbacks(idlePoseRefresh)
+        releaseResources()
+        super.onDetachedFromWindow()
+    }
+
+    /** Also called when WindowManager rejects the view before attachment. */
+    fun releaseResources() {
+        handler.removeCallbacksAndMessages(null)
         stopBreathing()
         snapAnimator?.cancel()
         poutRotAnimator?.cancel()
         poutShiftAnimator?.cancel()
-        super.onDetachedFromWindow()
+        petImage.animate().cancel()
+        petHolder.animate().cancel()
     }
 
     private fun isInsidePetHitRect(x: Float, y: Float): Boolean {

@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,6 +21,7 @@ private val Context.dataStore by preferencesDataStore("bai_tuantuan_preferences"
 
 class AppPreferences(private val context: Context) : LocalStateStore {
     private object Keys {
+        val aiApiKeyEncrypted = stringPreferencesKey("ai_api_key_encrypted_v1")
         val userName = stringPreferencesKey("user_name")
         val mood = intPreferencesKey("pet_mood")
         val energy = intPreferencesKey("pet_energy")
@@ -363,12 +367,31 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         context.dataStore.edit { it[Keys.welcomeLetterSeen] = true }
     }
 
-    suspend fun readAiConfig(): AiConfig {
-        val p = context.dataStore.data.first()
-        return AiConfig(
+    suspend fun readAiConfig(): AiConfig = withContext(Dispatchers.IO) {
+        var credentialError: String? = null
+        var p = context.dataStore.data.first()
+        var apiKey = ""
+        try {
+            if (p[Keys.aiApiKey] != null) {
+                // Encrypt and remove the legacy value in one atomic DataStore update.
+                p = context.dataStore.edit { current ->
+                    if (current[Keys.aiApiKeyEncrypted] == null) {
+                        current[Keys.aiApiKeyEncrypted] = ApiKeyCipher.encrypt(current[Keys.aiApiKey].orEmpty())
+                    }
+                    current.remove(Keys.aiApiKey)
+                }
+            }
+            apiKey = ApiKeyCipher.decrypt(p[Keys.aiApiKeyEncrypted].orEmpty())
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            // Keep the existing data for recovery; never fall back to using plaintext.
+            credentialError = "API Key 无法安全读取，请重新输入并保存；也可以留空保存以清除密钥。"
+        }
+        AiConfig(
             userName = p[Keys.aiUserName].orEmpty(),
             baseUrl = p[Keys.aiBaseUrl].orEmpty(),
-            apiKey = p[Keys.aiApiKey].orEmpty(),
+            apiKey = apiKey,
+            credentialError = credentialError,
             model = p[Keys.aiModel].orEmpty(),
             // 人设是应用内固定的保密设定，不从用户可写入的偏好中恢复。
             persona = AiConfig.DEFAULT_PERSONA,
@@ -376,11 +399,14 @@ class AppPreferences(private val context: Context) : LocalStateStore {
         )
     }
 
-    suspend fun saveAiConfig(config: AiConfig) {
+    suspend fun saveAiConfig(config: AiConfig) = withContext(Dispatchers.IO) {
+        require(config.apiKey.isBlank() || config.baseUrl.isBlank() || AiConfig.isSecureBaseUrl(config.baseUrl)) { AiConfig.HTTPS_ERROR }
+        val encrypted = ApiKeyCipher.encrypt(config.apiKey.trim())
         context.dataStore.edit { p ->
             p[Keys.aiUserName] = config.userName.trim()
             p[Keys.aiBaseUrl] = AiConfig.normalizeBaseUrl(config.baseUrl)
-            p[Keys.aiApiKey] = config.apiKey.trim()
+            p[Keys.aiApiKeyEncrypted] = encrypted
+            p.remove(Keys.aiApiKey)
             p[Keys.aiModel] = config.model.trim()
             p[Keys.aiPersona] = AiConfig.DEFAULT_PERSONA
             p[Keys.aiUserPreferences] = config.userPreferences.trim()

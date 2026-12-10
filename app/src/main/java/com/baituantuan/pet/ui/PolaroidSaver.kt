@@ -28,6 +28,7 @@ import java.util.Locale
  * Android 10+ 通过 MediaStore 直接写入，无需额外存储权限。
  */
 object PolaroidSaver {
+    @Synchronized
     fun saveToGallery(
         context: Context,
         @DrawableRes petResId: Int,
@@ -93,6 +94,7 @@ object PolaroidSaver {
         val width = 900
         val height = 1120
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
         val canvas = Canvas(bitmap)
 
         // 1. 柔和纸白背景 + 淡淡浅蓝边框
@@ -169,5 +171,9 @@ object PolaroidSaver {
         canvas.drawText(subtitle, 76f, 1008f, subPaint)
 
         return bitmap
+        } catch (error: Throwable) {
+            bitmap.recycle()
+            throw error
+        }
     }
 }

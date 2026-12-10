@@ -2,6 +2,10 @@ package com.baituantuan.pet.overlay
 
 import android.app.*
 import android.content.Intent
+import android.content.Context
+import android.widget.Toast
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import android.graphics.PixelFormat
 import android.os.IBinder
 import android.provider.Settings
@@ -39,6 +43,7 @@ class PetOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: PetOverlayView? = null
     private var overlayParams: WindowManager.LayoutParams? = null
+    private var startupFailed = false
     private val serviceJob = SupervisorJob()
     private val scope = CoroutineScope(
         serviceJob + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
@@ -71,12 +76,30 @@ class PetOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
-        startForeground(NOTIFICATION_ID, notification())
-        if (Settings.canDrawOverlays(this)) { isRunning = true; showOverlay(); checkProactiveReminder(); scheduleNextReminderCheck() }
+        try {
+            createChannel()
+            startForeground(NOTIFICATION_ID, notification())
+            check(Settings.canDrawOverlays(this)) { "请先允许悬浮窗权限" }
+            showOverlay()
+            runningState.value = true
+            checkProactiveReminder()
+            scheduleNextReminderCheck()
+        } catch (error: Exception) {
+            startupFailed = true
+            runningState.value = false
+            Log.e(TAG, "Overlay startup failed", error)
+            releaseOverlay()
+            handler.removeCallbacksAndMessages(null)
+            scope.cancel()
+            feedback.release()
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            Toast.makeText(this, "悬浮宠物未能启动，请检查悬浮权限和后台限制后重试。", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (startupFailed) { stopSelf(); return START_NOT_STICKY }
         if (intent?.action == ACTION_RESCHEDULE_REMINDERS) { checkProactiveReminder(); scheduleNextReminderCheck() }
         if (intent?.action == ACTION_REFRESH_WEATHER) { syncWeatherForOverlay(forceRefresh = false) }
         if (intent?.action == ACTION_REFRESH_FEEDBACK) { syncFeedbackSettings() }
@@ -338,7 +361,7 @@ class PetOverlayService : Service() {
             y = 120
         }
         overlayParams = params
-        runCatching { windowManager?.addView(overlayView, params) }
+        checkNotNull(windowManager).addView(checkNotNull(overlayView), params)
     }
 
     private fun setQuickChatInputMode(enabled: Boolean) {
@@ -500,28 +523,31 @@ class PetOverlayService : Service() {
         return candidate.timeInMillis
     }
 
+    private fun releaseOverlay() {
+        overlayView?.let { view ->
+            view.releaseResources()
+            runCatching { windowManager?.removeViewImmediate(view) }
+        }
+        overlayView = null
+        overlayParams = null
+        windowManager = null
+    }
+
     override fun onDestroy() {
-        isRunning = false
-        handler.removeCallbacks(reminderCheck)
+        runningState.value = false
+        handler.removeCallbacksAndMessages(null)
         scope.cancel()
         tapStateJob = null
         feedback.release()
-        overlayView?.let { runCatching { windowManager?.removeView(it) } }
-        overlayView = null
+        releaseOverlay()
         super.onDestroy()
     }
 
     /** Keep the overlay alive when the launcher task is dismissed from recents. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (Settings.canDrawOverlays(this)) {
+        if (!startupFailed && isRunning && Settings.canDrawOverlays(this)) {
             val restartIntent = Intent(applicationContext, PetOverlayService::class.java)
-            runCatching {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    applicationContext.startForegroundService(restartIntent)
-                } else {
-                    applicationContext.startService(restartIntent)
-                }
-            }
+            requestStart(applicationContext, restartIntent)
         }
         super.onTaskRemoved(rootIntent)
     }
@@ -537,7 +563,17 @@ class PetOverlayService : Service() {
     private fun createChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.overlay_channel_name), NotificationManager.IMPORTANCE_LOW).apply { description = getString(R.string.overlay_channel_description) }) }
     companion object {
         private const val TAG = "PetOverlayService"
-        @Volatile var isRunning: Boolean = false
+        private val runningState = MutableStateFlow(false)
+        val running = runningState.asStateFlow()
+        val isRunning: Boolean get() = runningState.value
+
+        fun requestStart(context: Context, intent: Intent): Result<Unit> = try {
+            context.startForegroundService(intent)
+            Result.success(Unit)
+        } catch (error: Exception) {
+            Log.e(TAG, "Service start request rejected", error)
+            Result.failure(error)
+        }
         const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"
         const val ACTION_REFRESH_WEATHER = "com.baituantuan.pet.REFRESH_WEATHER"
         const val ACTION_REFRESH_FEEDBACK = "com.baituantuan.pet.REFRESH_FEEDBACK"

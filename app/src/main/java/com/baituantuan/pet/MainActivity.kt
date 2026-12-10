@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
     private val aiGateway by lazy { OpenAiCompatibleGateway() }
     private val localSpeechEngine by lazy { LocalSpeechEngine(applicationContext) }
     private var waitingForOverlayPermission = false
-    private var overlayRunning by mutableStateOf(PetOverlayService.isRunning)
+
     private var openGameTrigger by mutableIntStateOf(0)
     private var openRpsGameTrigger by mutableIntStateOf(0)
     private var openLightDayTrigger by mutableIntStateOf(0)
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
     private fun BaiTuantuanApp() {
         var name by remember { mutableStateOf<String?>(null) }
         var nameInput by remember { mutableStateOf("") }
-        val running = overlayRunning
+        val running by PetOverlayService.running.collectAsState()
         var showSettings by remember { mutableStateOf(false) }
         var showChat by remember { mutableStateOf(openChatOnCreate) }
         var schedule by remember { mutableStateOf(UserSchedule()) }
@@ -209,8 +209,7 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.RequestPermission()
         ) {
             if (Settings.canDrawOverlays(this@MainActivity)) {
-                startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java))
-                overlayRunning = true
+                startOverlaySafely(Intent(this@MainActivity, PetOverlayService::class.java))
             }
         }
 
@@ -233,7 +232,13 @@ class MainActivity : ComponentActivity() {
             restDayConfig = loadedRest
             soundEnabled = prefs.readSoundEnabled()
             hapticEnabled = prefs.readHapticEnabled()
-            aiConfig = prefs.readAiConfig()
+            aiConfig = try {
+                prefs.readAiConfig()
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                AiConfig(credentialError = "AI 配置读取失败，请在设置中重新保存。")
+            }
+            aiStatus = aiConfig.configurationError.orEmpty()
             feedback.soundEnabled = soundEnabled
             memoryStats = prefs.readMemoryBookStats()
             if (!prefs.readWelcomeLetterSeen()) {
@@ -629,8 +634,7 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                             } else {
-                                                startForegroundService(Intent(this@MainActivity, PetOverlayService::class.java))
-                                                overlayRunning = true
+                                                startOverlaySafely(Intent(this@MainActivity, PetOverlayService::class.java))
                                             }
                                         }
                                     )
@@ -638,7 +642,6 @@ class MainActivity : ComponentActivity() {
                                         Surface(
                                             onClick = {
                                                 stopService(Intent(this@MainActivity, PetOverlayService::class.java))
-                                                overlayRunning = false
                                             },
                                             shape = RoundedCornerShape(18.dp),
                                             color = Color(0xFFF4F7FF),
@@ -1023,7 +1026,7 @@ class MainActivity : ComponentActivity() {
                                                 lifecycleScope.launch {
                                                     prefs.saveSoundEnabled(enabled)
                                                     if (running) {
-                                                        startForegroundService(
+                                                        startOverlaySafely(
                                                             Intent(this@MainActivity, PetOverlayService::class.java)
                                                                 .setAction(PetOverlayService.ACTION_REFRESH_FEEDBACK)
                                                         )
@@ -1036,7 +1039,7 @@ class MainActivity : ComponentActivity() {
                                                 lifecycleScope.launch {
                                                     prefs.saveHapticEnabled(enabled)
                                                     if (running) {
-                                                        startForegroundService(
+                                                        startOverlaySafely(
                                                             Intent(this@MainActivity, PetOverlayService::class.java)
                                                                 .setAction(PetOverlayService.ACTION_REFRESH_FEEDBACK)
                                                         )
@@ -1064,9 +1067,19 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onSaveAiConfig = { draft ->
                                                 val normalized = draft.copy(baseUrl = AiConfig.normalizeBaseUrl(draft.baseUrl))
-                                                aiConfig = normalized
-                                                aiStatus = "已保存，团团会记住这份配置。"
-                                                lifecycleScope.launch { prefs.saveAiConfig(normalized) }
+                                                aiBusy = true
+                                                lifecycleScope.launch {
+                                                    try {
+                                                        prefs.saveAiConfig(normalized)
+                                                        aiConfig = normalized.copy(credentialError = null)
+                                                        aiStatus = "已安全保存，团团会记住这份配置。"
+                                                    } catch (error: Exception) {
+                                                        if (error is kotlinx.coroutines.CancellationException) throw error
+                                                        aiStatus = if (error is IllegalArgumentException) AiConfig.HTTPS_ERROR else "保存失败，设备安全存储暂不可用，请重试；原配置已保留。"
+                                                    } finally {
+                                                        aiBusy = false
+                                                    }
+                                                }
                                             },
                                             onSaveRestDayConfig = { nextRest ->
                                                 lifecycleScope.launch {
@@ -1090,7 +1103,7 @@ class MainActivity : ComponentActivity() {
                                                         weatherCity = ""
                                                         weatherStatusNote = "已关闭天气联动换图"
                                                         if (running) {
-                                                            startForegroundService(
+                                                            startOverlaySafely(
                                                                 Intent(this@MainActivity, PetOverlayService::class.java)
                                                                     .setAction(PetOverlayService.ACTION_REFRESH_WEATHER)
                                                             )
@@ -1111,7 +1124,7 @@ class MainActivity : ComponentActivity() {
                                                             weatherStatusNote = "已更新：${fresh.badgeText()}"
                                                             feedback.play("success")
                                                             if (running) {
-                                                                startForegroundService(
+                                                                startOverlaySafely(
                                                                     Intent(this@MainActivity, PetOverlayService::class.java)
                                                                         .setAction(PetOverlayService.ACTION_REFRESH_WEATHER)
                                                                 )
@@ -1128,7 +1141,7 @@ class MainActivity : ComponentActivity() {
                                             lifecycleScope.launch {
                                                 prefs.saveSchedule(updated)
                                                 if (running) {
-                                                    startForegroundService(
+                                                    startOverlaySafely(
                                                         Intent(this@MainActivity, PetOverlayService::class.java)
                                                             .setAction(PetOverlayService.ACTION_RESCHEDULE_REMINDERS)
                                                     )
@@ -1408,14 +1421,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startOverlaySafely(intent: Intent) {
+        PetOverlayService.requestStart(this, intent).onFailure {
+            android.widget.Toast.makeText(this, "启动未成功，请检查悬浮权限和后台限制后重试。", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) {
             waitingForOverlayPermission = false
-            startForegroundService(Intent(this, PetOverlayService::class.java))
-            overlayRunning = true
-        } else {
-            overlayRunning = PetOverlayService.isRunning
+            startOverlaySafely(Intent(this, PetOverlayService::class.java))
         }
     }
 

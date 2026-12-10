@@ -71,6 +71,7 @@ import com.baituantuan.pet.engine.OpenAiCompatibleGateway
 import com.baituantuan.pet.engine.AiConversationMemory
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import java.util.UUID
 
 private val ChatInk = Color(0xFF44386E)
@@ -79,6 +80,8 @@ private val ChatPink = Color(0xFFF28DB5)
 private val ChatBlue = Color(0xFF79B8EF)
 private val ChatViolet = Color(0xFF8A7AD9)
 private val ChatMint = Color(0xFF62C5AD)
+private const val MAX_VISIBLE_MESSAGES = 100
+private const val MAX_INPUT_CHARS = 4000
 
 private data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -104,10 +107,11 @@ fun AiChatScreen(
 ) {
     var input by remember { mutableStateOf("") }
     var messages by remember {
-        mutableStateOf(AiConversationMemory.snapshot().map { ChatMessage(role = it.role, text = it.content) })
+        mutableStateOf(AiConversationMemory.snapshot().map { ChatMessage(id = it.id, role = it.role, text = it.content) })
     }
     var selected by remember { mutableStateOf<ChatMessage?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var undoJob by remember { mutableStateOf<Job?>(null) }
     var composerHeightPx by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -120,25 +124,32 @@ fun AiChatScreen(
     }
 
     fun send(text: String, replaceId: String? = null) {
-        val clean = text.trim()
+        val clean = text.trim().take(MAX_INPUT_CHARS)
         if (clean.isBlank() || sending) return
+        if (replaceId != null && messages.none { it.id == replaceId }) return
+        if (replaceId != null) { undoJob?.cancel(); snackbar.currentSnackbarData?.dismiss() }
         sending = true
         input = ""
         val user = if (replaceId == null) ChatMessage(role = "user", text = clean) else null
-        val pending = ChatMessage(role = "assistant", text = "", pending = true)
+        val pending = ChatMessage(id = replaceId ?: UUID.randomUUID().toString(), role = "assistant", text = "", pending = true)
         val previousAssistant = messages.firstOrNull { it.id == replaceId }?.text
-        messages = if (replaceId == null) messages + listOfNotNull(user, pending) else messages.map { if (it.id == replaceId) pending else it }
+        messages = (if (replaceId == null) messages + listOfNotNull(user, pending) else messages.map { if (it.id == replaceId) pending else it }).takeLast(MAX_VISIBLE_MESSAGES)
+        // A retry uses only the visible history preceding that answer, not later turns.
+        val retryTurns = if (replaceId == null) null else buildList {
+            add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, userName, petState, schedule, weatherCity, soundEnabled, hapticEnabled)))
+            addAll(messages.takeWhile { it.id != pending.id }.takeLast(20).map { OpenAiCompatibleGateway.ChatTurn(it.role, it.text) })
+        }
         scope.launch {
             try {
                 AiConversationMemory.withRequestLock {
-                    if (replaceId == null) AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", clean))
-                    val result = if (config.isReady) gateway.chat(config, conversation()) else Result.failure(IllegalStateException("AI 尚未配置"))
+                    if (replaceId == null) AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", clean, checkNotNull(user).id))
+                    val result = if (config.isReady) gateway.chat(config, retryTurns ?: conversation()) else Result.failure(IllegalStateException("AI 尚未配置"))
                     val answer = result.getOrElse { localReply(clean) }
                     val usedFallback = result.isFailure
                     if (replaceId != null && previousAssistant != null) {
-                        AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
+                        AiConversationMemory.replaceAssistant(replaceId, answer)
                     } else {
-                        AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                        AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer, pending.id))
                     }
                     messages = messages.map { if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = usedFallback) else it }
                 }
@@ -149,9 +160,9 @@ fun AiChatScreen(
                     .getOrDefault("团团刚刚走神了一下，我们再试一次吧～")
                 runCatching {
                     if (replaceId != null && previousAssistant != null) {
-                        AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
+                        AiConversationMemory.replaceAssistant(replaceId, answer)
                     } else {
-                        AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                        AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer, pending.id))
                     }
                 }.onFailure { memoryError ->
                     Log.e("AiChatScreen", "Failed to store fallback chat reply", memoryError)
@@ -165,7 +176,7 @@ fun AiChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+    LaunchedEffect(messages.size, messages.lastOrNull()?.id, messages.lastOrNull()?.text) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
@@ -187,9 +198,10 @@ fun AiChatScreen(
                     }
                 },
                 navigationIcon = { IconButton(onClick = onDismiss) { Text("‹", fontSize = 34.sp, color = ChatInk) } },
-                actions = { TextButton(onClick = { messages = emptyList(); AiConversationMemory.clear() }, enabled = messages.isNotEmpty() && !sending) { Text("清空", color = ChatViolet) } },
+                actions = { TextButton(onClick = { undoJob?.cancel(); snackbar.currentSnackbarData?.dismiss(); selected = null; messages = emptyList(); AiConversationMemory.clear() }, enabled = messages.isNotEmpty() && !sending) { Text("清空", color = ChatViolet) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
+            config.configurationError?.let { Text(it, modifier = Modifier.padding(horizontal = 16.dp), color = ChatSub, style = MaterialTheme.typography.bodySmall) }
             if (messages.isEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text("✦", fontSize = 26.sp, color = ChatPink)
@@ -208,10 +220,10 @@ fun AiChatScreen(
                         val isUser = message.role == "user"
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
                             if (!isUser) CloudAvatar(size = 28.dp, thinking = message.pending)
-                            Surface(modifier = Modifier.combinedClickable(enabled = !isUser && !message.pending, onClick = {}, onLongClick = { selected = message }), shape = RoundedCornerShape(20.dp, 20.dp, if (isUser) 5.dp else 20.dp, if (isUser) 20.dp else 5.dp), color = if (isUser) Color(0xFFE9E1FF) else Color.White, shadowElevation = 2.dp) {
+                            Surface(modifier = Modifier.combinedClickable(enabled = !sending && !isUser && !message.pending, onClick = {}, onLongClick = { selected = message }), shape = RoundedCornerShape(20.dp, 20.dp, if (isUser) 5.dp else 20.dp, if (isUser) 20.dp else 5.dp), color = if (isUser) Color(0xFFE9E1FF) else Color.White, shadowElevation = 2.dp) {
                                 Column(Modifier.padding(horizontal = 15.dp, vertical = 11.dp)) {
                                     Text(if (message.pending) "♥  ♥  ♥" else message.text, color = ChatInk, style = MaterialTheme.typography.bodyLarge)
-                                    if (message.fallback) Text("本地陪伴语料 · 网络暂时没接上", modifier = Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall, color = ChatSub)
+                                    if (message.fallback) Text("本地陪伴语料 · AI 暂不可用", modifier = Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall, color = ChatSub)
                                 }
                             }
                         }
@@ -219,7 +231,7 @@ fun AiChatScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().onSizeChanged { composerHeightPx = it.height }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), maxLines = 4, placeholder = { Text("和团团说点什么…", color = ChatSub) }, shape = RoundedCornerShape(22.dp), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = ChatViolet, unfocusedBorderColor = Color.White, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
+                OutlinedTextField(value = input, onValueChange = { input = it.take(MAX_INPUT_CHARS) }, modifier = Modifier.weight(1f), maxLines = 4, placeholder = { Text("和团团说点什么…", color = ChatSub) }, shape = RoundedCornerShape(22.dp), colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = ChatViolet, unfocusedBorderColor = Color.White, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
                 Button(onClick = { send(input) }, enabled = input.isNotBlank() && !sending, modifier = Modifier.size(54.dp), shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), colors = ButtonDefaults.buttonColors(containerColor = ChatPink)) { Text("↑", fontSize = 24.sp) }
             }
         }
@@ -231,15 +243,25 @@ fun AiChatScreen(
             onDismissRequest = { selected = null },
             title = { Text("这条回复要怎么处理？", color = ChatInk) },
             text = { Text(message.text, maxLines = 4, color = ChatSub) },
-            confirmButton = { TextButton(onClick = { selected = null; send(messages.getOrNull(messages.indexOf(message) - 1)?.text.orEmpty(), message.id) }) { Text("重 roll", color = ChatViolet) } },
-            dismissButton = { TextButton(onClick = {
+            confirmButton = { TextButton(enabled = !sending && messages.takeWhile { it.id != message.id }.lastOrNull()?.role == "user", onClick = { selected = null; send(messages.takeWhile { it.id != message.id }.lastOrNull()?.text.orEmpty(), message.id) }) { Text("重 roll", color = ChatViolet) } },
+            dismissButton = { TextButton(enabled = !sending, onClick = {
+                undoJob?.cancel()
+                snackbar.currentSnackbarData?.dismiss()
                 val removedIndex = messages.indexOfFirst { it.id == message.id }
+                val beforeId = messages.getOrNull(removedIndex - 1)?.id
+                val afterId = messages.getOrNull(removedIndex + 1)?.id
                 val removed = message
                 messages = messages.filterNot { it.id == removed.id }
                 selected = null
-                scope.launch {
+                undoJob = scope.launch {
                     if (snackbar.showSnackbar("已删除这条回复", "撤销") == SnackbarResult.ActionPerformed) {
-                        messages = messages.toMutableList().apply { add(removedIndex.coerceIn(0, size), removed) }
+                        val before = messages.indexOfFirst { it.id == beforeId }
+                        val after = messages.indexOfFirst { it.id == afterId }
+                        if (before >= 0 || after >= 0 || messages.isEmpty()) {
+                            messages = messages.toMutableList().apply {
+                                add(if (after >= 0) after else if (before >= 0) before + 1 else 0, removed)
+                            }.takeLast(MAX_VISIBLE_MESSAGES)
+                        }
                     }
                 }
             }) { Text("删除", color = ChatPink) } }

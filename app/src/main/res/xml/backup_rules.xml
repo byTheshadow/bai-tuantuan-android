@@ -1,1 +1,4 @@
-<full-backup-content />
+<full-backup-content>
+    <!-- Also exclude legacy plaintext before its first migration. -->
+    <exclude domain="file" path="datastore/bai_tuantuan_preferences.preferences_pb" />
+</full-backup-content>

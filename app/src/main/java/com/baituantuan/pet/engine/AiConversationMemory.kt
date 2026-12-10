@@ -21,10 +21,11 @@ object AiConversationMemory {
     }
 
     @Synchronized
-    fun replaceLastAssistant(oldContent: String, newContent: String) {
-        val index = turns.indexOfLast { it.role == "assistant" && it.content == oldContent }
-        if (index >= 0) turns[index] = OpenAiCompatibleGateway.ChatTurn("assistant", newContent)
-        else add(OpenAiCompatibleGateway.ChatTurn("assistant", newContent))
+    fun replaceAssistant(id: String, newContent: String) {
+        val index = turns.indexOfLast { it.role == "assistant" && it.id == id }
+        if (index >= 0) turns[index] = turns[index].copy(content = newContent)
+        // A retried UI message may already be outside the bounded API memory.
+        // Do not append its old answer to the current conversation.
     }
 
     @Synchronized
