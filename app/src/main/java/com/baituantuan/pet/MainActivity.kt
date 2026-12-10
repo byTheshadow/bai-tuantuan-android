@@ -1423,4 +1423,9 @@ class MainActivity : ComponentActivity() {
             overlayRunning = PetOverlayService.isRunning
         }
     }
+
+    override fun onDestroy() {
+        feedback.release()
+        super.onDestroy()
+    }
 }

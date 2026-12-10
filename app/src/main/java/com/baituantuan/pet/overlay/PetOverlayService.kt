@@ -510,6 +510,7 @@ class PetOverlayService : Service() {
         handler.removeCallbacks(reminderCheck)
         scope.cancel()
         tapStateJob = null
+        feedback.release()
         overlayView?.let { runCatching { windowManager?.removeView(it) } }
         overlayView = null
         super.onDestroy()

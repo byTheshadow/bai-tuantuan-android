@@ -11,7 +11,24 @@ import java.util.Calendar
 class LocalSpeechEngine(private val context: Context) : SpeechEngine {
     companion object {
         private val recentLineIds = ArrayDeque<String>()
+        private var cachedLines: List<JSONObject>? = null
         private const val MAX_RECENT_IDS = 8
+
+        @Synchronized
+        private fun speechLines(context: Context): List<JSONObject> {
+            cachedLines?.let { return it }
+            val loaded = runCatching {
+                context.applicationContext.resources
+                    .openRawResource(R.raw.white_tuantu_speech_v1)
+                    .bufferedReader()
+                    .use { reader ->
+                        val array = JSONObject(reader.readText()).getJSONArray("lines")
+                        (0 until array.length()).map { index -> array.getJSONObject(index) }
+                    }
+            }.getOrDefault(emptyList())
+            cachedLines = loaded
+            return loaded
+        }
 
         @Synchronized
         private fun isRecent(id: String): Boolean = id.isNotBlank() && recentLineIds.contains(id)
@@ -28,14 +45,10 @@ class LocalSpeechEngine(private val context: Context) : SpeechEngine {
     }
 
     override fun choose(trigger: String, state: PetState, userInitiated: Boolean): SpeechLine? {
-        val lines = runCatching {
-            context.resources.openRawResource(R.raw.white_tuantu_speech_v1).bufferedReader().use {
-                JSONObject(it.readText()).getJSONArray("lines")
-            }
-        }.getOrNull() ?: return fallback(trigger)
+        val lines = speechLines(context)
+        if (lines.isEmpty()) return fallback(trigger)
 
-        val candidates = (0 until lines.length()).mapNotNull { index ->
-            val item = lines.getJSONObject(index)
+        val candidates = lines.mapNotNull { item ->
             val policy = item.optJSONObject("quietModePolicy")
             if (!matchesTrigger(item, trigger)) return@mapNotNull null
             if (!userInitiated && isQuietHours() && policy?.optBoolean("allowedInQuietHours", false) != true) return@mapNotNull null
