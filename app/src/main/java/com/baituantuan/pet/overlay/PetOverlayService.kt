@@ -350,6 +350,19 @@ class PetOverlayService : Service() {
         }
     }
 
+    private fun postQuickChatReply(answer: String, fallback: Boolean) {
+        handler.post {
+            runCatching {
+                overlayView?.takeIf { it.isAttachedToWindow }?.let { view ->
+                    view.setQuickChatReply(answer, fallback)
+                    view.setQuickChatBusy(false)
+                }
+            }.onFailure { error ->
+                Log.e(TAG, "Failed to update quick chat view", error)
+            }
+        }
+    }
+
     private fun handleQuickChat(text: String) {
         scope.launch {
             try {
@@ -376,18 +389,12 @@ class PetOverlayService : Service() {
                         quickSpeech.choose(trigger, state, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
                     }
                     AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
-                    handler.post {
-                        overlayView?.setQuickChatReply(answer, result.isFailure)
-                        overlayView?.setQuickChatBusy(false)
-                    }
+                    postQuickChatReply(answer, result.isFailure)
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 Log.e(TAG, "Quick chat failed", error)
-                handler.post {
-                    overlayView?.setQuickChatReply("团团刚刚卡住了，我们再试一次吧～", fallback = true)
-                    overlayView?.setQuickChatBusy(false)
-                }
+                postQuickChatReply("团团刚刚卡住了，我们再试一次吧～", fallback = true)
             }
         }
     }

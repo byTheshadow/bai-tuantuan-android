@@ -1506,8 +1506,16 @@ class PetOverlayView(
 
     private fun isInsidePetHitRect(x: Float, y: Float): Boolean {
         if (petHolder.visibility != VISIBLE || petHolder.width <= 0 || petHolder.height <= 0) return false
-        return x >= petHolder.left && x < petHolder.right &&
-            y >= petHolder.top && y < petHolder.bottom
+        // Side docking intentionally translates the image outside its holder.
+        // Use the rendered image bounds so the visible peek remains tappable.
+        val imageScaleX = kotlin.math.abs(petImage.scaleX)
+        val imageScaleY = kotlin.math.abs(petImage.scaleY)
+        val halfWidth = petImage.width * imageScaleX / 2f
+        val halfHeight = petImage.height * imageScaleY / 2f
+        val centerX = petHolder.left + petHolder.width / 2f + petImage.translationX
+        val centerY = petHolder.top + petHolder.height / 2f + petImage.translationY
+        return x >= centerX - halfWidth && x < centerX + halfWidth &&
+            y >= centerY - halfHeight && y < centerY + halfHeight
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

@@ -143,10 +143,14 @@ fun AiChatScreen(
                 Log.e("AiChatScreen", "Chat request failed", error)
                 val answer = runCatching { localReply(clean) }
                     .getOrDefault("团团刚刚走神了一下，我们再试一次吧～")
-                if (replaceId != null && previousAssistant != null) {
-                    AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
-                } else {
-                    AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                runCatching {
+                    if (replaceId != null && previousAssistant != null) {
+                        AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
+                    } else {
+                        AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                    }
+                }.onFailure { memoryError ->
+                    Log.e("AiChatScreen", "Failed to store fallback chat reply", memoryError)
                 }
                 messages = messages.map {
                     if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = true) else it
