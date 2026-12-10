@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -26,14 +27,26 @@ import com.baituantuan.pet.data.UserMood
 import com.baituantuan.pet.data.WeatherService
 import com.baituantuan.pet.data.WeatherSnapshot
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class PetOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: PetOverlayView? = null
     private var overlayParams: WindowManager.LayoutParams? = null
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val serviceJob = SupervisorJob()
+    private val scope = CoroutineScope(
+        serviceJob + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            if (error !is CancellationException) {
+                Log.e(TAG, "Unhandled overlay coroutine failure", error)
+            }
+        }
+    )
     private val prefs by lazy { AppPreferences(applicationContext) }
     private val aiGateway by lazy { OpenAiCompatibleGateway() }
     private val quickSpeech by lazy { LocalSpeechEngine(applicationContext) }
@@ -43,6 +56,7 @@ class PetOverlayService : Service() {
     private val recentTapTimes = ArrayDeque<Long>()
     private var angryUntilMs = 0L
     private var tapGeneration = 0L
+    private var tapStateJob: Job? = null
     private var poutLineIndex = 0
     private val poutLines = listOf(
         "哼！一直戳团团的脸，都要被戳圆啦 (｡•̀︿•́｡)",
@@ -75,6 +89,10 @@ class PetOverlayService : Service() {
         val speech = LocalSpeechEngine(this)
         overlayView = PetOverlayView(this, onTap = {
             val now = System.currentTimeMillis()
+            // A fast burst of taps should not leave several state mutations and
+            // speech lookups running against one another. The latest tap wins;
+            // the visible pout threshold below is still handled synchronously.
+            tapStateJob?.cancel()
             if (now < angryUntilMs) {
                 tapGeneration += 1
                 angryUntilMs = maxOf(angryUntilMs, now + 2500L)
@@ -96,7 +114,7 @@ class PetOverlayService : Service() {
                 poutLineIndex += 1
                 feedback.play("pout")
                 overlayView?.showAngryPout(poutText, POUT_DURATION_MS)
-                scope.launch {
+                tapStateJob = scope.launch {
                     val state = prefs.readPetState()
                     val next = state.copy(
                         mood = (state.mood - 1).coerceAtLeast(PetStateEngine.MIN_MOOD),
@@ -111,7 +129,7 @@ class PetOverlayService : Service() {
             }
             val myGen = ++tapGeneration
             overlayView?.bounce()
-            scope.launch {
+            tapStateJob = scope.launch {
                 val state = prefs.readPetState()
                 val line = speech.choose("tap", state, true)
                 val baseNext = applyChanges(
@@ -334,31 +352,40 @@ class PetOverlayService : Service() {
 
     private fun handleQuickChat(text: String) {
         scope.launch {
-            AiConversationMemory.withRequestLock {
-                val config = prefs.readAiConfig()
-                val state = prefs.readPetState()
-                val schedule = prefs.readSchedule()
-                val weatherCity = prefs.readWeatherSnapshot().city
-                val soundEnabled = prefs.readSoundEnabled()
-                val hapticEnabled = prefs.readHapticEnabled()
-                AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", text))
-                val turns = buildList {
-                    add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, prefs.readUserName(), state, schedule, weatherCity, soundEnabled, hapticEnabled)))
-                    addAll(AiConversationMemory.snapshot())
-                }
-                val result = if (config.isReady) aiGateway.chat(config, turns) else Result.failure(IllegalStateException("AI 尚未配置"))
-                val answer = result.getOrElse {
-                    val trigger = when {
-                        text.contains(Regex("累|困|疲惫|压力")) -> "user_mood_tired"
-                        text.contains(Regex("难过|伤心|崩溃|低落")) -> "user_mood_low"
-                        text.contains(Regex("开心|高兴|太好")) -> "user_mood_good"
-                        else -> "tap"
+            try {
+                AiConversationMemory.withRequestLock {
+                    val config = prefs.readAiConfig()
+                    val state = prefs.readPetState()
+                    val schedule = prefs.readSchedule()
+                    val weatherCity = prefs.readWeatherSnapshot().city
+                    val soundEnabled = prefs.readSoundEnabled()
+                    val hapticEnabled = prefs.readHapticEnabled()
+                    AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", text))
+                    val turns = buildList {
+                        add(OpenAiCompatibleGateway.ChatTurn("system", buildAiSystemPrompt(config, prefs.readUserName(), state, schedule, weatherCity, soundEnabled, hapticEnabled)))
+                        addAll(AiConversationMemory.snapshot())
                     }
-                    quickSpeech.choose(trigger, state, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
+                    val result = if (config.isReady) aiGateway.chat(config, turns) else Result.failure(IllegalStateException("AI 尚未配置"))
+                    val answer = result.getOrElse {
+                        val trigger = when {
+                            text.contains(Regex("累|困|疲惫|压力")) -> "user_mood_tired"
+                            text.contains(Regex("难过|伤心|崩溃|低落")) -> "user_mood_low"
+                            text.contains(Regex("开心|高兴|太好")) -> "user_mood_good"
+                            else -> "tap"
+                        }
+                        quickSpeech.choose(trigger, state, true)?.text ?: "嗯嗯，团团在认真听。可以再多说一点点吗？"
+                    }
+                    AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                    handler.post {
+                        overlayView?.setQuickChatReply(answer, result.isFailure)
+                        overlayView?.setQuickChatBusy(false)
+                    }
                 }
-                AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                Log.e(TAG, "Quick chat failed", error)
                 handler.post {
-                    overlayView?.setQuickChatReply(answer, result.isFailure)
+                    overlayView?.setQuickChatReply("团团刚刚卡住了，我们再试一次吧～", fallback = true)
                     overlayView?.setQuickChatBusy(false)
                 }
             }
@@ -471,7 +498,15 @@ class PetOverlayService : Service() {
         return candidate.timeInMillis
     }
 
-    override fun onDestroy() { isRunning = false; handler.removeCallbacks(reminderCheck); overlayView?.let { runCatching { windowManager?.removeView(it) } }; overlayView = null; super.onDestroy() }
+    override fun onDestroy() {
+        isRunning = false
+        handler.removeCallbacks(reminderCheck)
+        scope.cancel()
+        tapStateJob = null
+        overlayView?.let { runCatching { windowManager?.removeView(it) } }
+        overlayView = null
+        super.onDestroy()
+    }
 
     /** Keep the overlay alive when the launcher task is dismissed from recents. */
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -498,6 +533,7 @@ class PetOverlayService : Service() {
 
     private fun createChannel() { getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.overlay_channel_name), NotificationManager.IMPORTANCE_LOW).apply { description = getString(R.string.overlay_channel_description) }) }
     companion object {
+        private const val TAG = "PetOverlayService"
         @Volatile var isRunning: Boolean = false
         const val ACTION_RESCHEDULE_REMINDERS = "com.baituantuan.pet.RESCHEDULE_REMINDERS"
         const val ACTION_REFRESH_WEATHER = "com.baituantuan.pet.REFRESH_WEATHER"

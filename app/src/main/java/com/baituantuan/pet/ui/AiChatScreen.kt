@@ -1,5 +1,6 @@
 package com.baituantuan.pet.ui
 
+import android.util.Log
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -67,6 +68,7 @@ import com.baituantuan.pet.data.buildAiSystemPrompt
 import com.baituantuan.pet.engine.OpenAiCompatibleGateway
 import com.baituantuan.pet.engine.AiConversationMemory
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.util.UUID
 
 private val ChatInk = Color(0xFF44386E)
@@ -123,17 +125,33 @@ fun AiChatScreen(
         val previousAssistant = messages.firstOrNull { it.id == replaceId }?.text
         messages = if (replaceId == null) messages + listOfNotNull(user, pending) else messages.map { if (it.id == replaceId) pending else it }
         scope.launch {
-            AiConversationMemory.withRequestLock {
-                if (replaceId == null) AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", clean))
-                val result = if (config.isReady) gateway.chat(config, conversation()) else Result.failure(IllegalStateException("AI 尚未配置"))
-                val answer = result.getOrElse { localReply(clean) }
-                val usedFallback = result.isFailure
+            try {
+                AiConversationMemory.withRequestLock {
+                    if (replaceId == null) AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("user", clean))
+                    val result = if (config.isReady) gateway.chat(config, conversation()) else Result.failure(IllegalStateException("AI 尚未配置"))
+                    val answer = result.getOrElse { localReply(clean) }
+                    val usedFallback = result.isFailure
+                    if (replaceId != null && previousAssistant != null) {
+                        AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
+                    } else {
+                        AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
+                    }
+                    messages = messages.map { if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = usedFallback) else it }
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                Log.e("AiChatScreen", "Chat request failed", error)
+                val answer = runCatching { localReply(clean) }
+                    .getOrDefault("团团刚刚走神了一下，我们再试一次吧～")
                 if (replaceId != null && previousAssistant != null) {
                     AiConversationMemory.replaceLastAssistant(previousAssistant, answer)
                 } else {
                     AiConversationMemory.add(OpenAiCompatibleGateway.ChatTurn("assistant", answer))
                 }
-                messages = messages.map { if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = usedFallback) else it }
+                messages = messages.map {
+                    if (it.id == pending.id) pending.copy(text = answer, pending = false, fallback = true) else it
+                }
+            } finally {
                 sending = false
             }
         }

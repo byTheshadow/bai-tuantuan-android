@@ -1504,7 +1504,23 @@ class PetOverlayView(
         super.onDetachedFromWindow()
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean = handleTouchEvent(event)
+    private fun isInsidePetHitRect(x: Float, y: Float): Boolean {
+        if (petHolder.visibility != VISIBLE || petHolder.width <= 0 || petHolder.height <= 0) return false
+        return x >= petHolder.left && x < petHolder.right &&
+            y >= petHolder.top && y < petHolder.bottom
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // The overlay window is intentionally wider/taller than the pet so that
+        // edge docking and the speech bubble have room. Do not let that empty
+        // area become an accidental pet hit target after the pet is resized.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+            !isInsidePetHitRect(event.x, event.y)
+        ) {
+            return false
+        }
+        return handleTouchEvent(event)
+    }
 
     override fun performClick(): Boolean {
         super.performClick()
