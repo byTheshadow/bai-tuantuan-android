@@ -87,6 +87,7 @@ fun CatchStarsScreen(
     onDismiss: () -> Unit
 ) {
     val feedback = remember { AndroidFeedbackPlayer() }
+    DisposableEffect(feedback) { onDispose { feedback.release() } }
     var phase by remember { mutableStateOf(CatchStarsPhase.READY) }
     var score by remember { mutableIntStateOf(0) }
     var caughtCount by remember { mutableIntStateOf(0) }

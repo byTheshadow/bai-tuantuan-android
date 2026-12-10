@@ -187,7 +187,7 @@ fun AiChatScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
             if (messages.isEmpty()) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text("✦", fontSize = 26.sp, color = ChatPink)
                     Text("团团等你好久啦～", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = ChatInk)
                     Text("开心的、烦心的、随便的，团团都会认真听", modifier = Modifier.padding(top = 8.dp), color = ChatSub)
@@ -219,7 +219,7 @@ fun AiChatScreen(
                 Button(onClick = { send(input) }, enabled = input.isNotBlank() && !sending, modifier = Modifier.size(54.dp), shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), colors = ButtonDefaults.buttonColors(containerColor = ChatPink)) { Text("↑", fontSize = 24.sp) }
             }
         }
-        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 82.dp))
     }
 
     selected?.let { message ->

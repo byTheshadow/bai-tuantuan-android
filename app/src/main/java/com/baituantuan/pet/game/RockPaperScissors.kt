@@ -98,6 +98,7 @@ fun RockPaperScissorsScreen(
     onDismiss: () -> Unit
 ) {
     val feedback = remember { AndroidFeedbackPlayer() }
+    DisposableEffect(feedback) { onDispose { feedback.release() } }
     LaunchedEffect(soundEnabled) {
         feedback.soundEnabled = soundEnabled
     }

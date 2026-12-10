@@ -52,6 +52,7 @@ fun LightDayDialog(
     onDismiss: () -> Unit
 ) {
     val feedback = remember { AndroidFeedbackPlayer() }
+    DisposableEffect(feedback) { onDispose { feedback.release() } }
     val offer = status.nextOffer
     var stage by remember(offer?.id) { mutableStateOf(LightDayStage.PREVIEW) }
     var chosen by remember(offer?.id) { mutableStateOf<LightDayChoice?>(null) }
@@ -375,6 +376,7 @@ private fun LightDayCompletedCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val feedback = remember { AndroidFeedbackPlayer() }
+    DisposableEffect(feedback) { onDispose { feedback.release() } }
     var isSavingPhoto by remember { mutableStateOf(false) }
     var photoSaved by remember { mutableStateOf(false) }
     var saveMessage by remember { mutableStateOf<String?>(null) }
